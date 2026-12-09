@@ -1,8 +1,4 @@
 using ChainMail.App.Resources;
-using System.Diagnostics;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
 using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Mesh;
 
@@ -32,7 +28,7 @@ internal sealed class PingFirewallRule : IDisposable
     }
 
     /// <summary>Removes the rule (uninstall).</summary>
-    public static void Remove() => RunNetsh(["advfirewall", "firewall", "delete", "rule", $"name={RuleName}"], out _);
+    public static void Remove() => Netsh.Run(["advfirewall", "firewall", "delete", "rule", $"name={RuleName}"], out _);
 
     public void Dispose()
     {
@@ -70,9 +66,9 @@ internal sealed class PingFirewallRule : IDisposable
             }
 
             // Rebuilt rather than edited, so a rule changed by hand is put back as it should be.
-            RunNetsh(["advfirewall", "firewall", "delete", "rule", $"name={RuleName}"], out _);
+            Netsh.Run(["advfirewall", "firewall", "delete", "rule", $"name={RuleName}"], out _);
             if (local is not null && remote is not null &&
-                RunNetsh(
+                Netsh.Run(
                     ["advfirewall", "firewall", "add", "rule", $"name={RuleName}", "dir=in", "action=allow",
                      "protocol=icmpv4:8,any", $"localip={local}", $"remoteip={remote}", "profile=any", "edge=no"],
                     out string output) != 0)
@@ -94,7 +90,7 @@ internal sealed class PingFirewallRule : IDisposable
         foreach (NetworkSnapshot network in snapshot.Networks)
         {
             // Both come from the mesh; only strictly valid values reach the command line.
-            if (network.IsJoining || !network.IsOn || !TryParseIPv4(network.MyIp, out string myIp) || !TryParseSubnet(network.Subnet, out string subnet))
+            if (network.IsJoining || !network.IsOn || !Netsh.TryParseIPv4(network.MyIp, out string myIp) || !Netsh.TryParseSubnet(network.Subnet, out string subnet))
             {
                 continue;
             }
@@ -104,66 +100,5 @@ internal sealed class PingFirewallRule : IDisposable
         }
 
         return locals.Count == 0 ? (null, null) : (string.Join(',', locals), string.Join(',', remotes));
-    }
-
-    private static bool TryParseIPv4(string? text, out string address)
-    {
-        address = "";
-        if (IPAddress.TryParse(text, out IPAddress? parsed) && parsed.AddressFamily == AddressFamily.InterNetwork)
-        {
-            address = parsed.ToString();
-            return true;
-        }
-
-        return false;
-    }
-
-    private static bool TryParseSubnet(string? text, out string subnet)
-    {
-        subnet = "";
-        int slash = text?.IndexOf('/') ?? -1;
-        if (slash <= 0 || !TryParseIPv4(text![..slash], out string address) ||
-            !int.TryParse(text.AsSpan(slash + 1), out int prefix) || prefix is < 8 or > 30)
-        {
-            return false;
-        }
-
-        subnet = $"{address}/{prefix}";
-        return true;
-    }
-
-    private static int RunNetsh(string[] arguments, out string output)
-    {
-        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "netsh.exe"))
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-        };
-        foreach (string argument in arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        try
-        {
-            using Process process = Process.Start(start) ?? throw new InvalidOperationException("netsh didn't start.");
-            Task<string> error = process.StandardError.ReadToEndAsync();
-            output = process.StandardOutput.ReadToEnd() + error.GetAwaiter().GetResult();
-            if (!process.WaitForExit(TimeSpan.FromSeconds(15)))
-            {
-                process.Kill();
-                return -1;
-            }
-
-            return process.ExitCode;
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            output = ex.Message;
-            return -1;
-        }
     }
 }

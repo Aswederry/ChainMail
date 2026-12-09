@@ -23,6 +23,7 @@ public partial class App : Application
     private TrayIconController? _tray;
     private UpdatesViewModel? _updates;
     private PingFirewallRule? _pingRule;
+    private SharingFirewallRule? _sharingRule;
     private MemberPresenceWatcher? _presence;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
@@ -120,6 +121,7 @@ public partial class App : Application
             InstanceActivation.Listen(() => Dispatcher.UIThread.Post(ShowWindow));
             UpdatesViewModel.OnStartedSuccessfully();
             _pingRule = new PingFirewallRule(_host);
+            _sharingRule = new SharingFirewallRule(_host);
             AppInstall.RefreshInBackground();
             if (preferences.Enabled)
             {
@@ -130,6 +132,7 @@ public partial class App : Application
             {
                 InstanceActivation.Stop();
                 _pingRule?.Dispose();
+                _sharingRule?.Dispose();
                 _presence?.Dispose();
                 _tray?.Dispose();
                 _updates.Dispose();

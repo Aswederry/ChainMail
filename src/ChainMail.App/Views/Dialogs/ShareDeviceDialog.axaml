@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:r="using:ChainMail.App.Resources"
+             xmlns:dlg="using:ChainMail.App.ViewModels.Dialogs"
+             x:Class="ChainMail.App.Views.Dialogs.ShareDeviceDialog"
+             x:DataType="dlg:ShareDeviceDialogViewModel">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="14" Width="460">
+      <TextBlock Text="{Binding Title}" Classes="h2" TextWrapping="Wrap" />
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static r:Strings.Share_Text}" />
+
+      <StackPanel Spacing="6">
+        <TextBlock Text="{x:Static r:Strings.Share_Name}" />
+        <TextBox x:Name="NameBox" Text="{Binding DeviceName}" PlaceholderText="{x:Static r:Strings.Share_NamePlaceholder}" MaxLength="40" />
+      </StackPanel>
+
+      <Grid ColumnDefinitions="*,12,120">
+        <StackPanel Spacing="6">
+          <TextBlock Text="{x:Static r:Strings.Share_Address}" />
+          <TextBox Text="{Binding DeviceAddress}" PlaceholderText="192.168.1.20" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Spacing="6">
+          <TextBlock Text="{x:Static r:Strings.Share_DevicePort}" />
+          <TextBox Text="{Binding DevicePort}" PlaceholderText="8080" MaxLength="5" />
+        </StackPanel>
+      </Grid>
+      <TextBlock Classes="muted small" TextWrapping="Wrap" Text="{x:Static r:Strings.Share_AddressHint}" />
+
+      <Grid ColumnDefinitions="*,12,120">
+        <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Bottom">
+          <CheckBox IsChecked="{Binding Tcp}" Content="TCP" />
+          <CheckBox IsChecked="{Binding Udp}" Content="UDP" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Spacing="6">
+          <TextBlock Text="{x:Static r:Strings.Share_Port}" />
+          <TextBox Text="{Binding Port}" MaxLength="5" />
+        </StackPanel>
+      </Grid>
+      <TextBlock Classes="muted small" TextWrapping="Wrap" Text="{x:Static r:Strings.Share_ProtocolHint}" />
+
+      <TextBlock Text="{Binding Error}" Classes="error" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button Content="{x:Static r:Strings.Common_Cancel}" Command="{Binding CloseCommand}" IsCancel="True" />
+        <Button Content="{x:Static r:Strings.Share_Button}" Classes="accent" Command="{Binding ShareCommand}" IsDefault="True" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

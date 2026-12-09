@@ -271,7 +271,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             if (item is null)
             {
-                item = new NetworkViewModel(network.Id, CopyAsync, SetNetworkOn, ManageMember, SetInvitesAdminsOnly, SendChat);
+                item = new NetworkViewModel(network.Id, CopyAsync, SetNetworkOn, ManageMember, SetInvitesAdminsOnly, SendChat, StopSharing);
                 Networks.Insert(Math.Min(i, Networks.Count), item);
             }
 
@@ -356,6 +356,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool CanUseSelectedNetwork() => CanUseNetwork && SelectedNetwork is not null;
 
     private bool CanInvite() => CanUseSelectedNetwork() && SelectedNetwork!.IsOn && SelectedNetwork.CanInvite;
+
+    [RelayCommand]
+    private void ShareDevice()
+    {
+        if (CanUseNetwork && SelectedNetwork is { CanShare: true } network)
+        {
+            OpenDialog(new ShareDeviceDialogViewModel(this, network));
+        }
+    }
+
+    private void StopSharing(NetworkViewModel network, uint id) => RunNodeAction(() => Node.StopSharing(network.Id, id));
 
     [RelayCommand(CanExecute = nameof(CanInvite))]
     private void Invite()

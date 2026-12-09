@@ -909,4 +909,84 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
   <data name="Settings_NotifyChat" xml:space="preserve">
     <value>Show a notification for chat messages that arrive while the chat is not in view</value>
   </data>
+  <data name="Devices_Tab" xml:space="preserve">
+    <value>Shared devices</value>
+  </data>
+  <data name="Devices_TabCount" xml:space="preserve">
+    <value>Shared devices ({0})</value>
+    <comment>{0} is the number of devices.</comment>
+  </data>
+  <data name="Devices_Intro" xml:space="preserve">
+    <value>Devices on a member's local network, such as a NAS or a game server, reached through that member's computer.</value>
+  </data>
+  <data name="Devices_Share" xml:space="preserve">
+    <value>Share a device…</value>
+  </data>
+  <data name="Devices_None" xml:space="preserve">
+    <value>No devices are shared with this network.</value>
+  </data>
+  <data name="Devices_CopyAddress" xml:space="preserve">
+    <value>Copy address</value>
+  </data>
+  <data name="Devices_Stop" xml:space="preserve">
+    <value>Stop sharing</value>
+  </data>
+  <data name="Devices_TcpAndUdp" xml:space="preserve">
+    <value>TCP and UDP</value>
+  </data>
+  <data name="Devices_SharedByYou" xml:space="preserve">
+    <value>Shared by you, from {0}</value>
+    <comment>{0} is the device's local address and port, such as 192.168.1.20:445.</comment>
+  </data>
+  <data name="Devices_SharedBy" xml:space="preserve">
+    <value>Shared by {0}</value>
+    <comment>{0} is a person's name.</comment>
+  </data>
+  <data name="Devices_Available" xml:space="preserve">
+    <value>Available</value>
+  </data>
+  <data name="Devices_NotSharing" xml:space="preserve">
+    <value>Not shared while the network is off</value>
+  </data>
+  <data name="Devices_OwnerOffline" xml:space="preserve">
+    <value>Unavailable while its owner is offline</value>
+  </data>
+  <data name="Share_Title" xml:space="preserve">
+    <value>Share a device with “{0}”</value>
+    <comment>{0} is a network name.</comment>
+  </data>
+  <data name="Share_Text" xml:space="preserve">
+    <value>Members connect to this computer's address in the network at the port below, and ChainMail passes the connection on to the device. Only members of this network can connect.</value>
+  </data>
+  <data name="Share_Name" xml:space="preserve">
+    <value>Name shown to members</value>
+  </data>
+  <data name="Share_NamePlaceholder" xml:space="preserve">
+    <value>NAS, Minecraft server…</value>
+  </data>
+  <data name="Share_Address" xml:space="preserve">
+    <value>Device address</value>
+  </data>
+  <data name="Share_DevicePort" xml:space="preserve">
+    <value>Device port</value>
+  </data>
+  <data name="Share_AddressHint" xml:space="preserve">
+    <value>The device's address on your local network. For a server running on this computer, use 127.0.0.1.</value>
+  </data>
+  <data name="Share_Port" xml:space="preserve">
+    <value>Port for members</value>
+  </data>
+  <data name="Share_ProtocolHint" xml:space="preserve">
+    <value>Most servers use TCP; many games use UDP. When unsure, choose both.</value>
+  </data>
+  <data name="Share_Button" xml:space="preserve">
+    <value>Share</value>
+  </data>
+  <data name="Share_BadPortText" xml:space="preserve">
+    <value>Ports are numbers from 1 to 65535.</value>
+  </data>
+  <data name="Firewall_SharingFailed" xml:space="preserve">
+    <value>Windows Firewall did not accept the rule for shared devices: {0}</value>
+    <comment>{0} is the message from Windows.</comment>
+  </data>
 </root>

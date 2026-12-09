@@ -35,6 +35,7 @@ internal static partial class Uninstaller
             }
         });
         Try(problems, Strings.Uninstall_PartFirewall, PingFirewallRule.Remove);
+        Try(problems, Strings.Uninstall_PartFirewall, SharingFirewallRule.Remove);
         Try(problems, Strings.Uninstall_PartNative, () => DeleteDirectory(AppPaths.NativeBaseDirectory));
         if (deleteData)
         {

@@ -18,6 +18,7 @@
     <DataTemplate DataType="dlg:InviteDialogViewModel"><dialogs:InviteDialog /></DataTemplate>
     <DataTemplate DataType="dlg:JoinDialogViewModel"><dialogs:JoinDialog /></DataTemplate>
     <DataTemplate DataType="dlg:SettingsDialogViewModel"><dialogs:SettingsDialog /></DataTemplate>
+    <DataTemplate DataType="dlg:ShareDeviceDialogViewModel"><dialogs:ShareDeviceDialog /></DataTemplate>
     <DataTemplate DataType="dlg:ConfirmDialogViewModel"><dialogs:ConfirmDialog /></DataTemplate>
   </Window.DataTemplates>
 
@@ -277,6 +278,51 @@
                               </SelectableTextBlock>
                               <TextBlock Grid.Column="1" Text="{Binding Text}" Classes="muted" FontStyle="Italic" TextWrapping="Wrap" IsVisible="{Binding IsNote}" />
                             </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </ScrollViewer>
+                  </Panel>
+                </DockPanel>
+              </TabItem>
+              <TabItem Header="{Binding SelectedNetwork.DevicesHeader, FallbackValue=''}">
+                <DockPanel>
+                  <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+                    <TextBlock Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" Text="{x:Static r:Strings.Devices_Intro}" />
+                    <Button Grid.Column="1" Margin="12,0,0,0" Content="{x:Static r:Strings.Devices_Share}" Command="{Binding ShareDeviceCommand}"
+                            IsEnabled="{Binding SelectedNetwork.CanShare, FallbackValue=False}" />
+                  </Grid>
+                  <Panel>
+                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !SelectedNetwork.HasDevices, FallbackValue=False}"
+                               Text="{x:Static r:Strings.Devices_None}" />
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                      <ItemsControl ItemsSource="{Binding SelectedNetwork.Devices, FallbackValue={x:Null}}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Spacing="6" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:DeviceViewModel">
+                            <Border Classes="card">
+                              <Grid ColumnDefinitions="2*,3*,Auto">
+                                <StackPanel VerticalAlignment="Center" Spacing="1">
+                                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Text="{Binding SharedBy}" Classes="muted small" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                  <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <SelectableTextBlock Text="{Binding Address}" FontFamily="{StaticResource CmMonoFont}" />
+                                    <TextBlock Text="{Binding ProtocolText}" Classes="muted small" VerticalAlignment="Center" />
+                                  </StackPanel>
+                                  <TextBlock Text="{Binding StatusText}" Classes="muted small" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                  <Button Content="{x:Static r:Strings.Devices_CopyAddress}" Command="{Binding CopyAddressCommand}" />
+                                  <Button Content="{x:Static r:Strings.Devices_Stop}" Command="{Binding StopCommand}" IsVisible="{Binding IsMine}" />
+                                </StackPanel>
+                              </Grid>
+                            </Border>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>

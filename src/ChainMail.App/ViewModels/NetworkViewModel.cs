@@ -14,9 +14,40 @@ public sealed partial class NetworkViewModel(
     Action<NetworkId, bool> setOn,
     Action<NetworkViewModel, MemberViewModel, MemberCommand> manage,
     Action<NetworkId, bool> setInvitesAdminsOnly,
-    Action<NetworkViewModel, string> sendChat) : ObservableObject
+    Action<NetworkViewModel, string> sendChat,
+    Action<NetworkViewModel, uint> stopSharing) : ObservableObject
 {
     private ChatViewModel? _chat;
+    private IReadOnlyList<DeviceSnapshot> _lastDevices = [];
+
+    /// <summary>Devices shared with the network, this computer's first.</summary>
+    public ObservableCollection<DeviceViewModel> Devices { get; } = [];
+
+    public bool HasDevices => Devices.Count > 0;
+
+    public string DevicesHeader => Devices.Count > 0 ? Loc.F(Strings.Devices_TabCount, Devices.Count) : Strings.Devices_Tab;
+
+    /// <summary>Whether this computer can share a device with the network now.</summary>
+    public bool CanShare => IsOn && !IsJoining;
+
+    private void UpdateDevices(IReadOnlyList<DeviceSnapshot> devices)
+    {
+        if (devices.SequenceEqual(_lastDevices))
+        {
+            return;
+        }
+
+        _lastDevices = devices;
+        Devices.Clear();
+        foreach (DeviceSnapshot device in devices)
+        {
+            uint id = device.Id;
+            Devices.Add(new DeviceViewModel(device, copy, device.Mine ? () => stopSharing(this, id) : null));
+        }
+
+        OnPropertyChanged(nameof(HasDevices));
+        OnPropertyChanged(nameof(DevicesHeader));
+    }
 
     public ChatViewModel Chat => _chat ??= new ChatViewModel(text => sendChat(this, text));
 
@@ -116,6 +147,8 @@ public sealed partial class NetworkViewModel(
         MyIp = snapshot.MyIp;
         Subnet = snapshot.Subnet;
         IsJoining = snapshot.IsJoining;
+        UpdateDevices(snapshot.Devices);
+        OnPropertyChanged(nameof(CanShare));
         IsAdmin = snapshot.IsAdmin;
         MyDnsName = snapshot.MyDnsName;
         CanInvite = snapshot.CanInvite;
