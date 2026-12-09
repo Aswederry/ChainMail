@@ -255,7 +255,7 @@ internal sealed class UpdateService : IDisposable
     /// </summary>
     public static bool TryRollBack(string[] args)
     {
-        if (Array.IndexOf(args, UpdatedArgument) < 0 || Environment.ProcessPath is not { } exePath)
+        if (Array.IndexOf(args, UpdatedArgument) < 0 || OwnFolderExe() is not { } exePath)
         {
             return false;
         }
@@ -284,12 +284,36 @@ internal sealed class UpdateService : IDisposable
     }
 
     /// <summary>
+    /// The running exe, when its folder is safe to work in: the installed copy (in a folder only
+    /// administrators can change), or any copy running without administrator rights. An elevated copy
+    /// started from a folder like Downloads gets null: others could plant files next to it there.
+    /// </summary>
+    private static string? OwnFolderExe()
+    {
+        if (AppInstall.IsRunningInstalledCopy)
+        {
+            try
+            {
+                Win32Security.EnsureNoReparsePoints(AppInstall.Directory, rejectUnc: true);
+                return AppInstall.ExePath;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                Log.Warn(ex.Message);
+                return null;
+            }
+        }
+
+        return AppInstall.CanInstall ? null : Environment.ProcessPath;
+    }
+
+    /// <summary>
     /// Deletes what an earlier update left behind. Call once this copy has started properly: until
     /// then the previous version is kept for <see cref="TryRollBack"/>.
     /// </summary>
     public static void CleanUpLeftovers()
     {
-        foreach (string? exePath in new[] { Environment.ProcessPath, AppInstall.CanInstall ? AppInstall.ExePath : null })
+        foreach (string? exePath in new[] { OwnFolderExe(), AppInstall.CanInstall ? AppInstall.ExePath : null })
         {
             if (exePath is not null)
             {
