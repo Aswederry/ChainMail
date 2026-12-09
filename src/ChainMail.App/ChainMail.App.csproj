@@ -1,0 +1,124 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>ChainMail</AssemblyName>
+    <RootNamespace>ChainMail.App</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- dotnet build -p:ChainMailAsInvoker=true: dev build that starts without a UAC prompt (no virtual adapter). -->
+    <ApplicationManifest Condition="'$(ChainMailAsInvoker)' == 'true'">dev\asinvoker.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\chainmail.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Required by [LibraryImport] P/Invoke source generation. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <TrimMode>full</TrimMode>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
+    <EventSourceSupport>false</EventSourceSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ChainMail.Core\ChainMail.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Switching manifests touches no compiler input's timestamp; hashing the path makes it count as a change. -->
+    <CoreCompileCache Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+  <!--
+    NativeAOT links the .NET code into one exe, but SkiaSharp, HarfBuzz and Wintun stay native DLLs.
+    They're embedded Brotli-compressed (about a third of their size) so ChainMail.exe is the only file
+    anyone needs; NativeAssets.cs unpacks them on first run. ANGLE (av_libglesv2.dll) isn't shipped:
+    Program.cs renders in software, which this small UI doesn't notice.
+  -->
+  <Target Name="CollectNativeLibraries" DependsOnTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <!-- Allowlist: nothing else from NuGet gets embedded and preloaded as Administrator. -->
+      <_ChainMailNative Include="@(NativeCopyLocalItems)"
+                        Condition="'%(Filename)%(Extension)' == 'libSkiaSharp.dll' or '%(Filename)%(Extension)' == 'libHarfBuzzSharp.dll'" />
+      <_ChainMailNative Include="$(MSBuildThisFileDirectory)..\..\native\wintun\amd64\wintun.dll" />
+      <_ChainMailNative Compressed="$(IntermediateOutputPath)native-br\%(Filename)%(Extension).br" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Runs only when a library changed: SmallestSize takes ~30 s for SkiaSharp. -->
+  <Target Name="CompressNativeLibraries" DependsOnTargets="CollectNativeLibraries" Condition="'$(MSBuildRuntimeType)' == 'Core'"
+          Inputs="@(_ChainMailNative)" Outputs="@(_ChainMailNative->'%(Compressed)')">
+    <BrotliCompress Source="%(_ChainMailNative.FullPath)" Destination="%(_ChainMailNative.Compressed)" />
+  </Target>
+
+  <Target Name="EmbedNativeLibraries" DependsOnTargets="CollectNativeLibraries;CompressNativeLibraries" BeforeTargets="PrepareResourceNames">
+    <ItemGroup>
+      <FileWrites Include="@(_ChainMailNative->'%(Compressed)')" Condition="'$(MSBuildRuntimeType)' == 'Core'" />
+      <!-- %(Filename) batches over the original DLLs, so ".br" is appended by hand. Added after resources were classified, so Type must be set here or Csc skips them. -->
+      <EmbeddedResource Include="@(_ChainMailNative->'%(Compressed)')" Condition="'$(MSBuildRuntimeType)' == 'Core'"
+                        LogicalName="native/%(Filename)%(Extension).br"
+                        WithCulture="false"
+                        Type="Non-Resx" />
+      <!-- Visual Studio's MSBuild runs on .NET Framework, which has no Brotli: embed uncompressed (bigger exe, same behavior). -->
+      <EmbeddedResource Include="@(_ChainMailNative)" Condition="'$(MSBuildRuntimeType)' != 'Core'"
+                        LogicalName="native/%(Filename)%(Extension)"
+                        WithCulture="false"
+                        Type="Non-Resx" />
+    </ItemGroup>
+  </Target>
+
+  <UsingTask TaskName="BrotliCompress" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.IO.Compression" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        // Inline tasks compile against netstandard2.0, which lacks BrotliStream; dotnet's MSBuild runs on .NET, which has it.
+        Type brotliType = Type.GetType("System.IO.Compression.BrotliStream, System.IO.Compression.Brotli", throwOnError: true);
+        const CompressionLevel smallestSize = (CompressionLevel)3;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(Destination)));
+        string temp = Destination + ".tmp";
+        using (FileStream input = File.OpenRead(Source))
+        using (FileStream output = File.Create(temp))
+        using (var brotli = (Stream)Activator.CreateInstance(brotliType, output, smallestSize))
+        {
+            input.CopyTo(brotli);
+        }
+        if (File.Exists(Destination))
+        {
+            File.Delete(Destination);
+        }
+        File.Move(temp, Destination);
+        Log.LogMessage(MessageImportance.High, "Compressed " + Path.GetFileName(Source) + ": " + (new FileInfo(Source).Length / 1024) + " KB -> " + (new FileInfo(Destination).Length / 1024) + " KB");
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+</Project>

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ChainMail.Core/ChainMail.Core.csproj" />
+    <Project Path="src/ChainMail.App/ChainMail.App.csproj" />
+    <Project Path="src/ChainMail.Cli/ChainMail.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ChainMail.Tests/ChainMail.Tests.csproj" />
+  </Folder>
+</Solution>

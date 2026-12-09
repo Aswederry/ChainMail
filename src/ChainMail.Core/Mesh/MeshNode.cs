@@ -1,0 +1,567 @@
+using System.Net;
+using System.Security.Cryptography;
+using ChainMail.Core.Config;
+using ChainMail.Core.Crypto;
+using ChainMail.Core.Diagnostics;
+using ChainMail.Core.Model;
+using ChainMail.Core.Nat;
+using ChainMail.Core.Net;
+using ChainMail.Core.Protocol;
+using ChainMail.Core.Transport;
+
+namespace ChainMail.Core.Mesh;
+
+/// <summary>
+/// A ChainMail node: the public face of the mesh. Owns the UDP socket, the services that run the
+/// mesh and a maintenance thread that drives their timers.
+/// </summary>
+public sealed class MeshNode : IDisposable
+{
+    private const int MaxNameLength = 32;
+    private static readonly Comparison<NetworkSnapshot> CompareNetworks =
+        static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Name, b.Name);
+    private static readonly Comparison<MemberSnapshot> CompareMembers = static (a, b) =>
+    {
+        int status = b.Status.CompareTo(a.Status);
+        return status != 0 ? status : StringComparer.CurrentCultureIgnoreCase.Compare(a.Name, b.Name);
+    };
+
+    private readonly MeshContext _ctx;
+    private readonly IConfigStore _store;
+    private readonly ReceiveDispatcher _dispatcher;
+    private readonly AutoResetEvent _wake = new(false);
+    private NodeSettings _settings;
+    private Thread? _maintenance;
+    private volatile bool _stopping;
+    private int _disposed;
+    private long _lastSave;
+    private long _cachedPublicPacked;
+    private string? _cachedPublicEndpointText;
+
+    private MeshNode(MeshNodeOptions options, AppConfig config, StaticIdentity identity, UdpTransport transport)
+    {
+        _store = options.Store;
+        _settings = new NodeSettings(
+            SanitizeName(config.DisplayName),
+            config.UdpPort,
+            config.StunServers.ToArray(),
+            config.PreferAdapterForBroadcast,
+            config.MarkAdapterPrivate);
+
+        bool allowLoopback = IPAddress.IsLoopback(options.BindAddress) || options.CandidateOverride is not null;
+        _ctx = new MeshContext(identity, options.Timings, options.Log, transport, options.Tunnel, allowLoopback)
+        {
+            DisplayName = _settings.DisplayName,
+            StunServers = _settings.StunServers,
+        };
+        _ctx.Candidates = new CandidateGatherer(
+            transport, _ctx.Stun, _ctx.PublicAddresses, () => _ctx.StunServers, _ctx.IsVirtualAddress, options.CandidateOverride, options.Log);
+        _ctx.Control = new ControlMessageHandler(_ctx);
+        _ctx.Handshakes = new HandshakeService(_ctx);
+        _ctx.Connections = new ConnectionManager(_ctx);
+        _ctx.Gossip = new GossipService(_ctx);
+        _ctx.Paths = new PathService(_ctx);
+        _ctx.Relay = new RelayService(_ctx);
+        _ctx.Invites = new InviteService(_ctx);
+        _ctx.Joins = new JoinService(_ctx);
+        _ctx.DataPlane = new DataPlane(_ctx);
+        _dispatcher = new ReceiveDispatcher(_ctx);
+        _ctx.Dispatcher = _dispatcher;
+
+        lock (_ctx.Sync)
+        {
+            ConfigMapper.Restore(_ctx, config);
+            _ctx.TopologyChanged(tagKeysChanged: true);
+        }
+    }
+
+    public NodeId Id => _ctx.Me;
+
+    public IPv4Endpoint LocalEndpoint => _ctx.Transport.LocalEndpoint;
+
+    /// <summary>Test hook: packets delivered to this node when it runs without a tunnel.</summary>
+    internal DataPlane DataPlane => _ctx.DataPlane;
+
+    internal UdpTransport Transport => _ctx.Transport;
+
+    internal MeshContext Context => _ctx;
+
+    /// <summary>Loads (or creates) the identity and saved networks, and binds the UDP socket.</summary>
+    public static MeshNode Create(MeshNodeOptions options)
+    {
+        AppConfig config = options.Store.Load();
+        bool isNewIdentity = false;
+        StaticIdentity identity;
+        try
+        {
+            if (config.IdentityPrivateKey is { } privateKey && config.IdentityPublicKey is { } publicKey)
+            {
+                byte[] privBytes = Convert.FromBase64String(privateKey);
+                byte[] pubBytes = Convert.FromBase64String(publicKey);
+                try
+                {
+                    identity = StaticIdentity.Import(privBytes, pubBytes);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(privBytes);
+                }
+            }
+            else
+            {
+                throw new CryptographicException("No identity yet.");
+            }
+        }
+        catch (Exception ex) when (ex is CryptographicException or FormatException or ArgumentException)
+        {
+            if (config.IdentityPrivateKey is not null)
+            {
+                options.Log.Error($"Saved identity was unusable ({ex.Message}); created a new one. Networks need a new invite.");
+                config.Networks.Clear();
+            }
+
+            identity = StaticIdentity.Generate();
+            isNewIdentity = true;
+        }
+
+        // Clear transient plaintext private key from the loaded AppConfig object.
+        config.IdentityPrivateKey = null;
+
+        UdpTransport transport = UdpTransport.Bind(options.BindAddress, options.UdpPortOverride ?? config.UdpPort, options.Log);
+        try
+        {
+            var node = new MeshNode(options, config, identity, transport);
+            if (isNewIdentity)
+            {
+                node.SaveNow();
+            }
+
+            return node;
+        }
+        catch
+        {
+            transport.Dispose();
+            identity.Dispose();
+            throw;
+        }
+    }
+
+    public void Start()
+    {
+        ObjectDisposedException.ThrowIf(_stopping, this);
+        if (_maintenance is not null)
+        {
+            throw new InvalidOperationException("Already started.");
+        }
+
+        _ctx.Candidates.RefreshLanIfStale();
+        lock (_ctx.Sync)
+        {
+            foreach (MeshNetwork network in _ctx.Networks.Values)
+            {
+                if (!network.IsJoining)
+                {
+                    _ctx.ApplyAdapterAddress(network);
+                }
+            }
+
+            _ctx.Gossip.RefreshOwnCandidates();
+        }
+
+        _ctx.Transport.Start(_dispatcher);
+        _ctx.Tunnel?.Start(_ctx.DataPlane);
+        _maintenance = new Thread(MaintenanceLoop, maxStackSize: 256 * 1024) { IsBackground = true, Name = "ChainMail maintenance" };
+        _maintenance.Start();
+        _ctx.Log.Info($"Node {Id.ToShortString()} listening on UDP port {LocalEndpoint.Port}.");
+    }
+
+    /// <summary>Creates a new network with this node as its first member.</summary>
+    public NetworkId CreateNetwork(string name)
+    {
+        name = Log.SanitizeText(name).Trim();
+        if (name.Length == 0)
+        {
+            throw new ArgumentException("Give the network a name.", nameof(name));
+        }
+
+        List<uint> localAddresses = LocalAddresses.GetLanAddresses(_ => false, Tunnel.WintunNames.AdapterName, includeVirtualAdapters: true);
+        lock (_ctx.Sync)
+        {
+            var network = new MeshNetwork(NetworkId.NewRandom(), name[..Math.Min(name.Length, 64)]);
+            byte[] psk = RandomNumberGenerator.GetBytes(ControlMessages.PskSize);
+            try
+            {
+                network.SetPsk(psk);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(psk);
+            }
+
+            network.SubnetBase = AddressAllocator.PickSubnet(_ctx.Networks.Values.Select(n => n.SubnetBase).ToList(), localAddresses);
+            network.MyIp = AddressAllocator.AllocateHost(network, Id);
+            network.Self = new MemberRecord
+            {
+                Id = Id,
+                StaticKey = _ctx.Identity.PublicKey,
+                Name = _ctx.DisplayName,
+                VirtualIp = network.MyIp,
+                Version = MemberVersions.Next(0),
+                Candidates = _ctx.Candidates.GetCurrent(),
+            }.Sign(_ctx.Identity, network.Id);
+            _ctx.Networks[network.Id] = network;
+            _ctx.ApplyAdapterAddress(network);
+            _ctx.TopologyChanged(tagKeysChanged: true);
+            _ctx.Log.Info($"Created network \"{network.Name}\" ({network.SubnetText}); your address is {IPv4.Format(network.MyIp)}.");
+            return network.Id;
+        }
+    }
+
+    /// <summary>Makes an invite code for someone to join the network. May ask STUN for our public address.</summary>
+    public Task<string> CreateInviteAsync(NetworkId network, CancellationToken cancellationToken = default) =>
+        _ctx.Invites.CreateInviteAsync(network, cancellationToken);
+
+    /// <summary>Inviter: the joiner's reply code was pasted. Returns the joiner's name.</summary>
+    public string AcceptReplyCode(string replyCode) => _ctx.Invites.AcceptReply(replyCode);
+
+    /// <summary>Inviter: the joiner's reply code was pasted. Returns the joiner's name and authenticated NodeId.</summary>
+    public string AcceptReplyCode(string replyCode, out NodeId joinerId) => _ctx.Invites.AcceptReply(replyCode, out joinerId);
+
+    /// <summary>Joiner: starts joining with an invite code; returns the reply code to send back.</summary>
+    public Task<JoinHandle> BeginJoinAsync(string inviteCode, CancellationToken cancellationToken = default) =>
+        _ctx.Joins.BeginJoinAsync(inviteCode, cancellationToken);
+
+    public void LeaveNetwork(NetworkId id)
+    {
+        lock (_ctx.Sync)
+        {
+            if (!_ctx.Networks.TryGetValue(id, out MeshNetwork? network))
+            {
+                return;
+            }
+
+            if (!network.IsJoining)
+            {
+                // Tell everyone we're reachable now; they keep the signed tombstone so gossip can't revive us.
+                _ctx.Gossip.UpdateSelf(network, r => r with { Flags = MemberFlags.Left });
+            }
+
+            long now = MeshContext.Now;
+            foreach (Peer peer in network.Peers.Values)
+            {
+                _ctx.Handshakes.CancelFor(peer);
+                peer.DropSessions(_ctx.Sessions, now);
+            }
+
+            _ctx.Joins.CancelFor(network);
+            _ctx.Invites.RemoveFor(network);
+            _ctx.RemoveAdapterAddress(network);
+            network.ZeroPsk();
+            _ctx.Networks.Remove(id);
+            _ctx.TopologyChanged(tagKeysChanged: true);
+            _ctx.Log.Info($"Left \"{network.Name}\".");
+        }
+
+        _wake.Set();
+    }
+
+    public NodeSettings GetSettings()
+    {
+        lock (_ctx.Sync)
+        {
+            return _settings;
+        }
+    }
+
+    /// <summary>Applies settings. Name and STUN servers take effect now; port and adapter options on restart.</summary>
+    public void UpdateSettings(NodeSettings settings)
+    {
+        lock (_ctx.Sync)
+        {
+            string name = SanitizeName(settings.DisplayName);
+            _settings = settings with
+            {
+                DisplayName = name,
+                StunServers = settings.StunServers.Select(s => s.Trim()).Where(s => s.Length > 0).ToArray(),
+            };
+            _ctx.StunServers = _settings.StunServers;
+            if (name != _ctx.DisplayName)
+            {
+                _ctx.DisplayName = name;
+                foreach (MeshNetwork network in _ctx.ActiveNetworks.ToList())
+                {
+                    _ctx.Gossip.UpdateSelf(network, r => r with { Name = name });
+                }
+            }
+
+            _ctx.MarkDirty();
+        }
+
+        _wake.Set();
+    }
+
+    public NodeSnapshot GetSnapshot()
+    {
+        lock (_ctx.Sync)
+        {
+            long now = MeshContext.Now;
+            MeshTimings t = _ctx.Timings;
+            int networkCount = _ctx.Networks.Count;
+            NetworkSnapshot[] networks = networkCount == 0 ? [] : new NetworkSnapshot[networkCount];
+            int ni = 0;
+            foreach (MeshNetwork n in _ctx.Networks.Values)
+            {
+                Peer[] peerArray = n.PeerArray;
+                MemberSnapshot[] members;
+                if (!n.IsJoining)
+                {
+                    members = peerArray.Length == 0 ? [] : new MemberSnapshot[peerArray.Length];
+                    for (int i = 0; i < peerArray.Length; i++)
+                    {
+                        members[i] = Describe(peerArray[i], now, t);
+                    }
+                }
+                else
+                {
+                    int visiblePeers = 0;
+                    for (int i = 0; i < peerArray.Length; i++)
+                    {
+                        if (peerArray[i].Record.Version > 0)
+                        {
+                            visiblePeers++;
+                        }
+                    }
+
+                    members = visiblePeers == 0 ? [] : new MemberSnapshot[visiblePeers];
+                    int mi = 0;
+                    for (int i = 0; i < peerArray.Length; i++)
+                    {
+                        if (peerArray[i].Record.Version > 0)
+                        {
+                            members[mi++] = Describe(peerArray[i], now, t);
+                        }
+                    }
+                }
+
+                // PeerArray is already pre-sorted by (DisplayName, Id); skip Array.Sort when already ordered.
+                if (members.Length > 1 && !IsSorted(members))
+                {
+                    Array.Sort(members, CompareMembers);
+                }
+
+                networks[ni++] = new NetworkSnapshot(
+                    n.Id,
+                    n.Name,
+                    n.MyIpText,
+                    n.SubnetText,
+                    n.IsJoining,
+                    members);
+            }
+
+            if (networks.Length > 1)
+            {
+                Array.Sort(networks, CompareNetworks);
+            }
+
+            string? publicEndpointText = null;
+            if (_ctx.PublicAddresses.TryGetPrimaryFresh(10 * 60_000, out IPv4Endpoint primaryPublic))
+            {
+                long packed = (long)primaryPublic.Pack();
+                if (packed == _cachedPublicPacked && _cachedPublicEndpointText is not null)
+                {
+                    publicEndpointText = _cachedPublicEndpointText;
+                }
+                else
+                {
+                    publicEndpointText = primaryPublic.ToString();
+                    _cachedPublicPacked = packed;
+                    _cachedPublicEndpointText = publicEndpointText;
+                }
+            }
+
+            return new NodeSnapshot(
+                Id,
+                _ctx.DisplayName,
+                LocalEndpoint.Port,
+                _ctx.Tunnel is not null,
+                publicEndpointText,
+                _ctx.PublicAddresses.LooksSymmetric(10 * 60_000),
+                _ctx.Invites.ActiveCount,
+                _ctx.Relay.RelayedBytes,
+                networks);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        _stopping = true;
+        _wake.Set();
+        bool maintenanceExited = _maintenance is null || _maintenance.Join(3000);
+        SaveNow();
+        _ctx.Candidates.Dispose();
+        _ctx.Tunnel?.Dispose();
+        _ctx.Transport.Dispose();
+        _dispatcher.Dispose();
+
+        lock (_ctx.Sync)
+        {
+            _ctx.Handshakes.Dispose();
+            _ctx.Sessions.DisposeAll();
+            _ctx.Invites.Dispose();
+            _ctx.Joins.Dispose();
+            foreach (MeshNetwork network in _ctx.Networks.Values)
+            {
+                network.ZeroPsk();
+            }
+
+            _ctx.ZeroTagIndex();
+        }
+
+        _ctx.Identity.Dispose();
+        if (maintenanceExited)
+        {
+            _wake.Dispose();
+        }
+    }
+
+    private static bool IsSorted(MemberSnapshot[] members)
+    {
+        for (int i = 1; i < members.Length; i++)
+        {
+            if (CompareMembers(members[i - 1], members[i]) > 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static MemberSnapshot Describe(Peer peer, long now, MeshTimings t)
+    {
+        bool alive = peer.IsAlive(now, t.SessionTimeoutMs);
+        PeerStatus status;
+        string path;
+        string? publicEndpoint = null;
+        if (alive && peer.Paths.IsDirectActive(now, t.DirectPathTimeoutMs))
+        {
+            IPv4Endpoint endpoint = peer.Paths.Direct;
+            status = PeerStatus.Direct;
+            path = peer.GetDirectPathText(endpoint, out string endpointText);
+            if (!endpoint.IsPrivate)
+            {
+                publicEndpoint = endpointText;
+            }
+        }
+        else if (alive)
+        {
+            status = PeerStatus.Relayed;
+            path = peer.GetRelayedPathText(peer.Paths.Relay);
+        }
+        else
+        {
+            status = now - peer.DisconnectedAt < 60_000 ? PeerStatus.Connecting : PeerStatus.Offline;
+            path = status == PeerStatus.Connecting ? "Connecting..." : "Offline";
+        }
+
+        return new MemberSnapshot(
+            peer.Id,
+            peer.DisplayName,
+            peer.VirtualIpText,
+            status,
+            alive ? peer.RttMs : -1,
+            path,
+            publicEndpoint,
+            peer.BytesIn,
+            peer.BytesOut);
+    }
+
+    private void MaintenanceLoop()
+    {
+        while (!_stopping)
+        {
+            try
+            {
+                _ctx.Candidates.RefreshLanIfStale();
+                AppConfig? toSave = null;
+                lock (_ctx.Sync)
+                {
+                    long now = MeshContext.Now;
+                    _ctx.Handshakes.Tick(now);
+                    _ctx.Connections.Tick(now);
+                    _ctx.Paths.Tick(now);
+                    _ctx.Gossip.Tick(now);
+                    _ctx.Invites.Tick(now);
+                    _ctx.Joins.Tick(now);
+                    _ctx.Sessions.Tick(now);
+                    if (_ctx.ConfigDirty && now - _lastSave >= _ctx.Timings.SaveDebounceMs)
+                    {
+                        toSave = ConfigMapper.Capture(_ctx, _settings);
+                        _ctx.ClearDirty();
+                        _lastSave = now;
+                    }
+                }
+
+                if (toSave is not null)
+                {
+                    Save(toSave);
+                }
+            }
+            catch (Exception ex)
+            {
+                _ctx.Log.Error($"Maintenance error: {ex}");
+            }
+
+            if (!_stopping)
+            {
+                _wake.WaitOne(_ctx.Timings.TickMs);
+            }
+        }
+    }
+
+    private void SaveNow()
+    {
+        AppConfig config;
+        lock (_ctx.Sync)
+        {
+            config = ConfigMapper.Capture(_ctx, _settings);
+            _ctx.ClearDirty();
+        }
+
+        Save(config);
+    }
+
+    private void Save(AppConfig config)
+    {
+        try
+        {
+            _store.Save(config);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            _ctx.Log.Error($"Couldn't save settings: {ex.Message}");
+        }
+    }
+
+    /// <summary>Cleans a display name the same way the node does (control characters, length, fallback).</summary>
+    public static string SanitizeName(string? name)
+    {
+        string cleaned = Log.SanitizeText(name).Trim();
+        if (cleaned.Length == 0)
+        {
+            cleaned = Log.SanitizeText(Environment.MachineName).Trim();
+        }
+
+        if (cleaned.Length == 0)
+        {
+            cleaned = "Node";
+        }
+
+        return cleaned.Length > MaxNameLength ? cleaned[..MaxNameLength] : cleaned;
+    }
+}

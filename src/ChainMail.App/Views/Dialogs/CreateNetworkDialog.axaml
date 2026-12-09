@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dlg="using:ChainMail.App.ViewModels.Dialogs"
+             x:Class="ChainMail.App.Views.Dialogs.CreateNetworkDialog"
+             x:DataType="dlg:CreateNetworkDialogViewModel">
+  <StackPanel Spacing="14" Width="440">
+    <TextBlock Text="Create a network" Classes="h2" />
+    <TextBlock Classes="muted" TextWrapping="Wrap"
+               Text="Pick a name your friends will recognise. The network gets its own 10.x.0.0/16 address range and you get the first address in it." />
+    <TextBox x:Name="NameBox" Text="{Binding NetworkName}" PlaceholderText="e.g. Friday Minecraft" MaxLength="64" />
+    <TextBlock Text="{Binding Error}" Classes="error" IsVisible="{Binding HasError}" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="Cancel" Command="{Binding CloseCommand}" IsCancel="True" />
+      <Button Content="Create" Classes="accent" Command="{Binding CreateCommand}" IsDefault="True" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

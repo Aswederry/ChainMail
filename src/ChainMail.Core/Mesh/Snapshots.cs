@@ -1,0 +1,44 @@
+using ChainMail.Core.Model;
+
+namespace ChainMail.Core.Mesh;
+
+public enum PeerStatus
+{
+    Offline,
+    Connecting,
+    Relayed,
+    Direct,
+}
+
+/// <summary>Read-only view of one member, for display.</summary>
+/// <param name="PathDescription">How we reach them, including the address of a direct path.</param>
+/// <param name="PublicEndpoint">Their public address when the direct path goes over the internet, else null.</param>
+public sealed record MemberSnapshot(
+    NodeId Id,
+    string Name,
+    string VirtualIp,
+    PeerStatus Status,
+    int RttMs,
+    string PathDescription,
+    string? PublicEndpoint,
+    long BytesIn,
+    long BytesOut);
+
+public sealed record NetworkSnapshot(
+    NetworkId Id,
+    string Name,
+    string MyIp,
+    string Subnet,
+    bool IsJoining,
+    IReadOnlyList<MemberSnapshot> Members);
+
+public sealed record NodeSnapshot(
+    NodeId Id,
+    string DisplayName,
+    int UdpPort,
+    bool TunnelAvailable,
+    string? PublicEndpoint,
+    bool LooksSymmetricNat,
+    int OpenInvites,
+    long RelayedBytes,
+    IReadOnlyList<NetworkSnapshot> Networks);

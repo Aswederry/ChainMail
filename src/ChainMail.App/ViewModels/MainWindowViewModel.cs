@@ -1,0 +1,470 @@
+using System.Collections.ObjectModel;
+using Avalonia.Threading;
+using ChainMail.App.Services;
+using ChainMail.App.ViewModels.Dialogs;
+using ChainMail.Core.Diagnostics;
+using ChainMail.Core.Mesh;
+using ChainMail.Core.Model;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace ChainMail.App.ViewModels;
+
+public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
+{
+    private const int MaxLogLines = 256;
+
+    private readonly NodeHost _host;
+    private readonly List<string> _rawLogLines = [];
+    private readonly DispatcherTimer _timer;
+    private readonly Lock _pendingLogsGate = new();
+    private readonly Queue<string> _pendingLogs = new();
+    private readonly List<string> _flushScratch = new();
+    private int _logFlushScheduled;
+    private bool _disposed;
+    private bool _lastHasNetworks;
+    private bool _powerSwitch;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyCanExecuteChangedFor(nameof(InviteCommand), nameof(LeaveCommand))]
+    private NetworkViewModel? _selectedNetwork;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDialog))]
+    private DialogViewModel? _dialog;
+
+    [ObservableProperty]
+    private string _displayName = "";
+
+    [ObservableProperty]
+    private string _adapterStatus = "";
+
+    [ObservableProperty]
+    private bool _adapterReady;
+
+    /// <summary>On, but running without the virtual adapter.</summary>
+    [ObservableProperty]
+    private bool _adapterMissing;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPublicEndpoint))]
+    private string? _publicEndpoint;
+
+    [ObservableProperty]
+    private string _udpPortText = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAdapterProblem))]
+    private string? _adapterProblem;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOff), nameof(PowerStatusText), nameof(CanUseNetwork))]
+    [NotifyCanExecuteChangedFor(nameof(CreateNetworkCommand), nameof(JoinNetworkCommand), nameof(InviteCommand), nameof(LeaveCommand))]
+    private bool _isOn;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOff), nameof(PowerStatusText), nameof(CanUseNetwork), nameof(CanTogglePower))]
+    [NotifyCanExecuteChangedFor(nameof(CreateNetworkCommand), nameof(JoinNetworkCommand), nameof(InviteCommand), nameof(LeaveCommand), nameof(OpenSettingsCommand))]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPowerError))]
+    private string? _powerError;
+
+    [ObservableProperty]
+    private bool _showAddressesInLog;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNatWarning))]
+    private string? _natWarning;
+
+    internal MainWindowViewModel(NodeHost host, AppPreferences preferences)
+    {
+        _host = host;
+        Preferences = preferences;
+
+        // Subscribe before reading recent entries so nothing logged during startup is missed.
+        Log.EntryAdded += OnLogEntry;
+        LogEntry[] recent = Log.GetRecent();
+        int start = Math.Max(0, recent.Length - MaxLogLines);
+        for (int i = start; i < recent.Length; i++)
+        {
+            AddLogLine(recent[i].ToString());
+        }
+
+        _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => Refresh());
+        _timer.Start();
+        Refresh();
+    }
+
+    internal NodeHost Host => _host;
+
+    internal AppPreferences Preferences { get; }
+
+    /// <summary>The running node. Commands that need it are disabled while ChainMail is off.</summary>
+    internal MeshNode Node => _host.Node ?? throw new InvalidOperationException("ChainMail is off. Turn it on first.");
+
+    public ObservableCollection<NetworkViewModel> Networks { get; } = [];
+
+    public ObservableCollection<string> LogLines { get; } = [];
+
+    public bool HasAdapterProblem => AdapterProblem is not null;
+
+    public bool HasPublicEndpoint => PublicEndpoint is not null;
+
+    public bool HasPowerError => PowerError is not null;
+
+    /// <summary>Off and not on its way back on: the "ChainMail is off" banner.</summary>
+    public bool IsOff => !IsOn && !IsBusy;
+
+    public bool CanUseNetwork => IsOn && !IsBusy;
+
+    public bool CanTogglePower => !IsBusy;
+
+    public string PowerStatusText => IsBusy ? (IsOn ? "Turning off..." : "Turning on...") : IsOn ? "On" : "Off";
+
+    /// <summary>Bound to the header switch. Flipping it turns ChainMail on or off in the background.</summary>
+    public bool PowerSwitch
+    {
+        get => _powerSwitch;
+        set
+        {
+            if (value != _powerSwitch)
+            {
+                _ = SetPowerAsync(value);
+            }
+        }
+    }
+
+    /// <summary>Raised when the window (or tray) should reflect a power change.</summary>
+    public event EventHandler? PowerChanged;
+
+    public bool HasSelection => SelectedNetwork is not null;
+
+    public bool HasNetworks => Networks.Count > 0;
+
+    public bool HasDialog => Dialog is not null;
+
+    public bool HasNatWarning => NatWarning is not null;
+
+    /// <summary>Set by the window; the view model has no access to the clipboard itself.</summary>
+    public Func<string, Task<bool>>? CopyToClipboard { get; set; }
+
+    public async Task<bool> CopyAsync(string? text)
+    {
+        if (CopyToClipboard is null || string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        try
+        {
+            return await CopyToClipboard(text);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Couldn't copy to clipboard: {ex.Message}");
+            return false;
+        }
+    }
+
+    public void CloseDialog()
+    {
+        (Dialog as IDisposable)?.Dispose();
+        Dialog = null;
+    }
+
+    private void OpenDialog(DialogViewModel dialog)
+    {
+        (Dialog as IDisposable)?.Dispose();
+        Dialog = dialog;
+    }
+
+    public void SetPollingPaused(bool paused)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (paused)
+        {
+            _timer.Stop();
+        }
+        else if (!_timer.IsEnabled)
+        {
+            _timer.Start();
+            Refresh();
+        }
+    }
+
+    public void ShowNetwork(NetworkId id)
+    {
+        Refresh();
+        for (int i = 0; i < Networks.Count; i++)
+        {
+            if (Networks[i].Id == id)
+            {
+                SelectedNetwork = Networks[i];
+                return;
+            }
+        }
+    }
+
+    public void Refresh()
+    {
+        NodeSnapshot snapshot = _host.GetSnapshot();
+        bool on = _host.IsOn;
+        DisplayName = snapshot.DisplayName;
+        AdapterReady = snapshot.TunnelAvailable;
+        AdapterMissing = on && !snapshot.TunnelAvailable;
+        AdapterStatus = snapshot.TunnelAvailable ? "Adapter ready" : on ? "No adapter" : "Adapter off";
+        AdapterProblem = on ? _host.AdapterProblem : null;
+        PublicEndpoint = snapshot.PublicEndpoint;
+        UdpPortText = on ? $"UDP port {snapshot.UdpPort}" : "Not listening";
+
+        NatWarning = snapshot.LooksSymmetricNat
+            ? "Your router gives each connection a different port. Direct connections may fail, so traffic may need to be relayed through another member."
+            : null;
+
+        for (int i = Networks.Count - 1; i >= 0; i--)
+        {
+            NetworkId id = Networks[i].Id;
+            bool stillPresent = false;
+            for (int j = 0; j < snapshot.Networks.Count; j++)
+            {
+                if (snapshot.Networks[j].Id == id)
+                {
+                    stillPresent = true;
+                    break;
+                }
+            }
+
+            if (!stillPresent)
+            {
+                if (SelectedNetwork == Networks[i])
+                {
+                    SelectedNetwork = null;
+                }
+
+                Networks.RemoveAt(i);
+            }
+        }
+
+        for (int i = 0; i < snapshot.Networks.Count; i++)
+        {
+            NetworkSnapshot network = snapshot.Networks[i];
+            NetworkViewModel? item = null;
+            for (int j = 0; j < Networks.Count; j++)
+            {
+                if (Networks[j].Id == network.Id)
+                {
+                    item = Networks[j];
+                    break;
+                }
+            }
+
+            if (item is null)
+            {
+                item = new NetworkViewModel(network.Id);
+                Networks.Insert(Math.Min(i, Networks.Count), item);
+            }
+
+            item.Update(network);
+        }
+
+        if (SelectedNetwork is null && Networks.Count > 0)
+        {
+            SelectedNetwork = Networks[0];
+        }
+
+        bool hasNetworks = Networks.Count > 0;
+        if (hasNetworks != _lastHasNetworks)
+        {
+            _lastHasNetworks = hasNetworks;
+            OnPropertyChanged(nameof(HasNetworks));
+        }
+
+        Dialog?.OnRefresh(snapshot);
+    }
+
+    /// <summary>Turns ChainMail on or off and remembers the choice for next time.</summary>
+    public async Task SetPowerAsync(bool on)
+    {
+        if (IsBusy || on == _host.IsOn)
+        {
+            SyncPowerSwitch();
+            return;
+        }
+
+        IsBusy = true;
+        PowerError = null;
+        _powerSwitch = on;
+        OnPropertyChanged(nameof(PowerSwitch));
+        if (!on)
+        {
+            CloseDialog();
+        }
+
+        try
+        {
+            await Task.Run(on ? _host.TurnOn : _host.TurnOff);
+            if (Preferences.Enabled != on)
+            {
+                Preferences.Enabled = on;
+                Preferences.Save();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Couldn't turn ChainMail {(on ? "on" : "off")}: {ex}");
+            PowerError = $"ChainMail couldn't turn {(on ? "on" : "off")}: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+            IsOn = _host.IsOn;
+            SyncPowerSwitch();
+            Refresh();
+            PowerChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    [RelayCommand]
+    private Task TurnOn() => SetPowerAsync(true);
+
+    private void SyncPowerSwitch()
+    {
+        if (_powerSwitch != _host.IsOn)
+        {
+            _powerSwitch = _host.IsOn;
+            OnPropertyChanged(nameof(PowerSwitch));
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseNetwork))]
+    private void CreateNetwork() => OpenDialog(new CreateNetworkDialogViewModel(this));
+
+    [RelayCommand(CanExecute = nameof(CanUseNetwork))]
+    private void JoinNetwork() => OpenDialog(new JoinDialogViewModel(this));
+
+    private bool CanUseSelectedNetwork() => CanUseNetwork && SelectedNetwork is not null;
+
+    [RelayCommand(CanExecute = nameof(CanUseSelectedNetwork))]
+    private void Invite()
+    {
+        if (SelectedNetwork is { IsJoining: false } network)
+        {
+            OpenDialog(new InviteDialogViewModel(this, network));
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseSelectedNetwork))]
+    private void Leave()
+    {
+        if (SelectedNetwork is not { } network)
+        {
+            return;
+        }
+
+        OpenDialog(new ConfirmDialogViewModel(
+            this,
+            $"Leave \"{network.Name}\"?",
+            "The other members will see you leave. To come back you'll need a new invite from one of them.",
+            "Leave network",
+            () =>
+            {
+                Node.LeaveNetwork(network.Id);
+                Refresh();
+            }));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanTogglePower))]
+    private void OpenSettings() => OpenDialog(new SettingsDialogViewModel(this));
+
+    [RelayCommand]
+    private Task CopyLog() => CopyAsync(string.Join(Environment.NewLine, LogLines));
+
+    partial void OnShowAddressesInLogChanged(bool value)
+    {
+        LogLines.Clear();
+        foreach (string line in _rawLogLines)
+        {
+            LogLines.Add(value ? line : AddressMask.Mask(line));
+        }
+    }
+
+    private void AddLogLine(string line)
+    {
+        _rawLogLines.Add(line);
+        LogLines.Add(ShowAddressesInLog ? line : AddressMask.Mask(line));
+        while (_rawLogLines.Count > MaxLogLines)
+        {
+            _rawLogLines.RemoveAt(0);
+            LogLines.RemoveAt(0);
+        }
+    }
+
+    private void OnLogEntry(LogEntry entry)
+    {
+        lock (_pendingLogsGate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_pendingLogs.Count >= MaxLogLines)
+            {
+                _pendingLogs.Dequeue();
+            }
+
+            _pendingLogs.Enqueue(entry.ToString());
+        }
+
+        if (Interlocked.Exchange(ref _logFlushScheduled, 1) == 0)
+        {
+            Dispatcher.UIThread.Post(FlushPendingLogs, DispatcherPriority.Background);
+        }
+    }
+
+    private void FlushPendingLogs()
+    {
+        Interlocked.Exchange(ref _logFlushScheduled, 0);
+        _flushScratch.Clear();
+        lock (_pendingLogsGate)
+        {
+            if (_disposed || _pendingLogs.Count == 0)
+            {
+                return;
+            }
+
+            while (_pendingLogs.Count > 0)
+            {
+                _flushScratch.Add(_pendingLogs.Dequeue());
+            }
+        }
+
+        for (int i = 0; i < _flushScratch.Count; i++)
+        {
+            AddLogLine(_flushScratch[i]);
+        }
+
+        _flushScratch.Clear();
+    }
+
+    public void Dispose()
+    {
+        lock (_pendingLogsGate)
+        {
+            _disposed = true;
+            _pendingLogs.Clear();
+        }
+
+        _timer.Stop();
+        Log.EntryAdded -= OnLogEntry;
+        (Dialog as IDisposable)?.Dispose();
+        Dialog = null;
+    }
+}

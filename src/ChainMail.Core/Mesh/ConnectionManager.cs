@@ -1,0 +1,210 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using ChainMail.Core.Buffers;
+using ChainMail.Core.Net;
+using ChainMail.Core.Protocol;
+
+namespace ChainMail.Core.Mesh;
+
+/// <summary>
+/// Keeps sessions with every member alive: reconnects when one drops, pings to measure latency and
+/// keep router mappings open, rekeys old sessions, and handles authenticated hole-punching packets.
+/// </summary>
+internal sealed class ConnectionManager(MeshContext ctx)
+{
+    private MeshTimings T => ctx.Timings;
+
+    /// <summary>Called by the handshake service (under the lock) when a session completes.</summary>
+    public void OnSessionEstablished(Peer peer, Session session, PacketOrigin origin)
+    {
+        long now = MeshContext.Now;
+        bool wasAlive = peer.IsAlive(now, T.SessionTimeoutMs);
+        if (!ReferenceEquals(peer.Current, session))
+        {
+            peer.Install(session, ctx.Sessions, now);
+        }
+
+        peer.MarkReceive(now, 0);
+        peer.HandshakeAttempts = 0;
+        peer.NextPingAt = now + T.PingIntervalMs;
+        if (wasAlive)
+        {
+            return;
+        }
+
+        peer.ConnectedAt = now;
+        string network = peer.Network.IsJoining ? "" : $"{peer.Network.Name}: ";
+        ctx.Log.Info($"{network}connected to {peer.DisplayName} ({origin}).");
+        if (peer.WelcomePending is null)
+        {
+            ctx.Gossip.OnPeerConnected(peer);
+        }
+
+        ctx.Paths.OnPeerConnected(peer, now);
+    }
+
+    /// <summary>Sends an authenticated Ping carrying an unpredictable 64-bit token for Pong correlation. Call under the lock.</summary>
+    public void SendPing(Peer peer, long now)
+    {
+        Span<byte> tokenBytes = stackalloc byte[8];
+        RandomNumberGenerator.Fill(tokenBytes);
+        long token = BinaryPrimitives.ReadInt64LittleEndian(tokenBytes);
+        peer.RecordSentPing(token, now);
+        peer.NextPingAt = now + T.PingIntervalMs;
+
+        Span<byte> buffer = Scratch.Build;
+        int length = ControlMessages.WritePing(buffer, token);
+        ctx.Sender.Send(peer, buffer[..length]);
+    }
+
+    public void Tick(long now)
+    {
+        foreach (MeshNetwork network in ctx.Networks.Values)
+        {
+            if (network.IsJoining)
+            {
+                continue;
+            }
+
+            foreach (Peer peer in network.Peers.Values)
+            {
+                TickPeer(network, peer, now);
+            }
+        }
+    }
+
+    private void TickPeer(MeshNetwork network, Peer peer, long now)
+    {
+        peer.ExpirePendingIfStale(ctx.Sessions, now, T.PendingHandshakeLifetimeMs);
+
+        bool expired = peer.Current is { } active && active.IsExpired(now, T.RejectAfterMs);
+        bool alive = !expired && peer.IsAlive(now, T.SessionTimeoutMs);
+        if (peer.Current is not null && !alive)
+        {
+            ctx.Log.Info(expired
+                ? $"{network.Name}: session with {peer.DisplayName} expired without rekeying; reconnecting."
+                : $"{network.Name}: lost connection to {peer.DisplayName}.");
+            peer.DropSessions(ctx.Sessions, now);
+            peer.DisconnectedAt = now;
+            peer.NextHandshakeAt = now;
+            peer.HandshakeAttempts = 0;
+            peer.RttMs = -1;
+            peer.ClearNeighbors();
+            ctx.Gossip.MarkNeighborsChanged();
+        }
+
+        if (!alive)
+        {
+            if (now >= peer.NextHandshakeAt)
+            {
+                TryConnect(network, peer, now);
+            }
+
+            return;
+        }
+
+        if (now >= peer.NextPingAt)
+        {
+            SendPing(peer, now);
+        }
+
+        // Rekey: initiator starts at RekeyAfterMs (or RekeyAfterMessages); responder falls back before RejectAfterMs.
+        Session current = peer.Current!;
+        int responderRekeyMs = T.RejectAfterMs > T.RekeyAfterMs
+            ? Math.Min(T.RejectAfterMs - 15_000, T.RekeyAfterMs + 30_000)
+            : T.RekeyAfterMs;
+        bool shouldRekey =
+            current.Cipher.NeedsRekey ||
+            (current.IsInitiator ? now - current.CreatedAt > T.RekeyAfterMs : now - current.CreatedAt > responderRekeyMs);
+        if (shouldRekey && !ctx.Handshakes.HasPending(peer))
+        {
+            Span<IPv4Endpoint> candidates = stackalloc IPv4Endpoint[10];
+            int count = peer.Paths.FillCandidates(candidates);
+            ctx.Handshakes.Initiate(peer, network.Psk, network.PskTag, candidates[..count], ctx.Paths.SelectRelay(peer, now));
+        }
+    }
+
+    private void TryConnect(MeshNetwork network, Peer peer, long now)
+    {
+        Span<IPv4Endpoint> candidateBuf = stackalloc IPv4Endpoint[10];
+        int count = peer.Paths.FillCandidates(candidateBuf);
+        ReadOnlySpan<IPv4Endpoint> candidates = candidateBuf[..count];
+        Peer? relay = ctx.Paths.SelectRelay(peer, now);
+
+        // To avoid duplicate sessions the lower id initiates. The other side sends punch packets so its
+        // router lets those handshakes in, and only initiates itself if nothing happened for a while.
+        bool initiate = ctx.Me < peer.Id || now - peer.DisconnectedAt > T.InitiateGraceMs;
+        if (initiate)
+        {
+            ctx.Handshakes.Initiate(peer, network.Psk, network.PskTag, candidates, relay);
+        }
+        else
+        {
+            SendPunches(network.PskTag, network.Psk, candidates);
+        }
+
+        peer.HandshakeAttempts++;
+        peer.NextHandshakeAt = now + (peer.HandshakeAttempts < T.HandshakeFastAttempts ? T.HandshakeRetryFastMs : T.HandshakeRetrySlowMs);
+    }
+
+    public void SendPunches(ulong tag, ReadOnlySpan<byte> key, ReadOnlySpan<IPv4Endpoint> endpoints)
+    {
+        if (key.Length != ControlMessages.PskSize || endpoints.Length == 0)
+        {
+            return;
+        }
+
+        Span<byte> buffer = Scratch.Build;
+        int length = PunchPacket.Write(buffer, tag, ctx.Me, key);
+        for (int i = 0; i < endpoints.Length; i++)
+        {
+            IPv4Endpoint endpoint = endpoints[i];
+            if (ctx.IsValidCandidate(endpoint))
+            {
+                ctx.Sender.SendRaw(buffer[..length], endpoint);
+            }
+        }
+    }
+
+    /// <summary>An authenticated punch packet arrived: its source address tells us where that member can be reached.</summary>
+    public void OnPunch(ReadOnlySpan<byte> packet, IPv4Endpoint from)
+    {
+        if (!ctx.IsValidCandidate(from) || !PunchPacket.TryReadHeader(packet, out ulong tag, out var sender))
+        {
+            return;
+        }
+
+        // Authenticate lock-free before acquiring the global node lock.
+        if (!ctx.TryGetTagKey(tag, out TagKeyEntry tagKey) || !PunchPacket.Verify(packet, tagKey.Psk))
+        {
+            return;
+        }
+
+        lock (ctx.Sync)
+        {
+            long now = MeshContext.Now;
+            if (tagKey.Kind == TagKeyKind.Network)
+            {
+                MeshNetwork? network = ctx.FindNetworkByPskTag(tag);
+                if (network is not null &&
+                    network.Id == tagKey.NetworkId &&
+                    network.Peers.TryGetValue(sender, out Peer? peer) &&
+                    !peer.IsAlive(now, T.SessionTimeoutMs) &&
+                    peer.Paths.AddHint(from) &&
+                    ctx.Me < peer.Id &&
+                    now - peer.LastPunchResetAt >= T.HandshakeRetryFastMs)
+                {
+                    peer.LastPunchResetAt = now;
+                    peer.NextHandshakeAt = Math.Min(peer.NextHandshakeAt, now);
+                }
+
+                return;
+            }
+
+            if (tagKey.Kind == TagKeyKind.IncomingJoin)
+            {
+                ctx.Joins.OnPunch(tag, sender, from);
+            }
+        }
+    }
+}

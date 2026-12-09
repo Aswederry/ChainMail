@@ -1,0 +1,165 @@
+using System.Text.Json.Serialization;
+
+namespace ChainMail.Core.Config;
+
+/// <summary>Everything ChainMail remembers between runs. Secrets are plain base64 in memory and DPAPI-protected on disk.</summary>
+public sealed class AppConfig
+{
+    public const int DefaultUdpPort = 37373;
+
+    private string _displayName = Environment.MachineName;
+    private List<string> _stunServers = ["stun.cloudflare.com:3478", "stun.l.google.com:19302"];
+    private List<NetworkConfig> _networks = [];
+
+    public string DisplayName
+    {
+        get => _displayName;
+        set => _displayName = value ?? "";
+    }
+
+    /// <summary>The node's static private key (base64). Protected on disk.</summary>
+    public string? IdentityPrivateKey { get; set; }
+
+    public string? IdentityPublicKey { get; set; }
+
+    /// <summary>Fixed local UDP port. Keeping it fixed lets peers find us again after a restart.</summary>
+    public int UdpPort { get; set; } = DefaultUdpPort;
+
+    /// <summary>Used only to learn this PC's public address when making or answering an invite.</summary>
+    public List<string> StunServers
+    {
+        get => _stunServers;
+        set => _stunServers = value ?? [];
+    }
+
+    public bool PreferAdapterForBroadcast { get; set; } = true;
+
+    public bool MarkAdapterPrivate { get; set; } = true;
+
+    public List<NetworkConfig> Networks
+    {
+        get => _networks;
+        set => _networks = value ?? [];
+    }
+
+    internal void Normalize()
+    {
+        _stunServers.RemoveAll(static s => s is null);
+        _networks.RemoveAll(static n => n is null);
+        foreach (NetworkConfig network in _networks)
+        {
+            network.Normalize();
+        }
+    }
+}
+
+public sealed class NetworkConfig
+{
+    private string _id = "";
+    private string _name = "";
+    private string _psk = "";
+    private string _subnet = "";
+    private string _myIp = "";
+    private List<MemberConfig> _members = [];
+
+    public string Id
+    {
+        get => _id;
+        set => _id = value ?? "";
+    }
+
+    public string Name
+    {
+        get => _name;
+        set => _name = value ?? "";
+    }
+
+    /// <summary>The network key (base64). Protected on disk.</summary>
+    public string Psk
+    {
+        get => _psk;
+        set => _psk = value ?? "";
+    }
+
+    public string Subnet
+    {
+        get => _subnet;
+        set => _subnet = value ?? "";
+    }
+
+    public string MyIp
+    {
+        get => _myIp;
+        set => _myIp = value ?? "";
+    }
+
+    public ulong SelfVersion { get; set; }
+
+    public List<MemberConfig> Members
+    {
+        get => _members;
+        set => _members = value ?? [];
+    }
+
+    internal void Normalize()
+    {
+        _members.RemoveAll(static m => m is null);
+        foreach (MemberConfig member in _members)
+        {
+            member.Normalize();
+        }
+    }
+}
+
+public sealed class MemberConfig
+{
+    private string _id = "";
+    private string _staticKey = "";
+    private string _name = "";
+    private string _ip = "";
+    private List<string> _endpoints = [];
+
+    public string Id
+    {
+        get => _id;
+        set => _id = value ?? "";
+    }
+
+    public string StaticKey
+    {
+        get => _staticKey;
+        set => _staticKey = value ?? "";
+    }
+
+    public string Name
+    {
+        get => _name;
+        set => _name = value ?? "";
+    }
+
+    public string Ip
+    {
+        get => _ip;
+        set => _ip = value ?? "";
+    }
+
+    public ulong Version { get; set; }
+    public bool Left { get; set; }
+    public string? Signature { get; set; }
+
+    /// <summary>Addresses that worked last time, tried first when reconnecting after a restart.</summary>
+    public List<string> Endpoints
+    {
+        get => _endpoints;
+        set => _endpoints = value ?? [];
+    }
+
+    internal void Normalize()
+    {
+        _endpoints.RemoveAll(static e => e is null);
+    }
+}
+
+[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(AppConfig))]
+internal sealed partial class ConfigJsonContext : JsonSerializerContext;

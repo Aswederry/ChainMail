@@ -1,0 +1,53 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using ChainMail.Core.Diagnostics;
+
+namespace ChainMail.App.Services;
+
+/// <summary>Window and power preferences of the desktop app (the mesh keeps its own settings in config.json).</summary>
+internal sealed class AppPreferences
+{
+    /// <summary>Whether ChainMail was on when it last ran; it comes back the same way.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Minimizing hides the window and leaves only the tray icon.</summary>
+    public bool MinimizeToTray { get; set; } = true;
+
+    private static string FilePath => Path.Combine(AppPaths.Root, "app.json");
+
+    public static AppPreferences Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+            {
+                using FileStream stream = File.OpenRead(FilePath);
+                return JsonSerializer.Deserialize(stream, PreferencesJsonContext.Default.AppPreferences) ?? new AppPreferences();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Log.Warn($"Couldn't read app preferences, using defaults: {ex.Message}");
+        }
+
+        return new AppPreferences();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            string temp = FilePath + ".tmp";
+            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(this, PreferencesJsonContext.Default.AppPreferences));
+            File.Move(temp, FilePath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Couldn't save app preferences: {ex.Message}");
+        }
+    }
+}
+
+[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(AppPreferences))]
+internal sealed partial class PreferencesJsonContext : JsonSerializerContext;

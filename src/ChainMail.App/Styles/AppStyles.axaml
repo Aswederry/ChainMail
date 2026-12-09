@@ -1,0 +1,132 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <Styles.Resources>
+    <SolidColorBrush x:Key="CmHeaderBrush" Color="#0E1117" />
+    <SolidColorBrush x:Key="CmSidebarBrush" Color="#131720" />
+    <SolidColorBrush x:Key="CmContentBrush" Color="#171B25" />
+    <SolidColorBrush x:Key="CmCardBrush" Color="#1E2330" />
+    <SolidColorBrush x:Key="CmCardHoverBrush" Color="#242A39" />
+    <SolidColorBrush x:Key="CmBorderBrush" Color="#272D3B" />
+    <SolidColorBrush x:Key="CmMutedBrush" Color="#8B93A7" />
+    <SolidColorBrush x:Key="CmErrorBrush" Color="#FF7A7A" />
+    <SolidColorBrush x:Key="CmSuccessBrush" Color="#3DD68C" />
+    <SolidColorBrush x:Key="CmWarningBackground" Color="#33290F" />
+    <SolidColorBrush x:Key="CmWarningBorder" Color="#6B5317" />
+    <FontFamily x:Key="CmMonoFont">Cascadia Mono, Consolas, Courier New</FontFamily>
+  </Styles.Resources>
+
+  <Style Selector="TextBlock.h1">
+    <Setter Property="FontSize" Value="24" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.h2">
+    <Setter Property="FontSize" Value="19" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{StaticResource CmMutedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.small">
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="TextBlock.section">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="{StaticResource CmMutedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.label">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.step">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Margin" Value="0,6,0,0" />
+  </Style>
+  <Style Selector="TextBlock.error">
+    <Setter Property="Foreground" Value="{StaticResource CmErrorBrush}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.success">
+    <Setter Property="Foreground" Value="{StaticResource CmSuccessBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <Style Selector="TextBox.code">
+    <Setter Property="FontFamily" Value="{StaticResource CmMonoFont}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{StaticResource CmCardBrush}" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="14,10" />
+  </Style>
+  <Style Selector="Border.card:pointerover">
+    <Setter Property="Background" Value="{StaticResource CmCardHoverBrush}" />
+  </Style>
+  <Style Selector="Border.pill">
+    <Setter Property="Background" Value="{StaticResource CmCardBrush}" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.warning">
+    <Setter Property="Background" Value="{StaticResource CmWarningBackground}" />
+    <Setter Property="BorderBrush" Value="{StaticResource CmWarningBorder}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="18,8" />
+  </Style>
+  <Style Selector="Border.notice">
+    <Setter Property="Background" Value="{StaticResource CmCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource CmBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="18,8" />
+  </Style>
+
+  <!-- SecretText: a click-to-reveal value that looks like a link, not a button. -->
+  <Style Selector="Button.secret">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Foreground" Value="{DynamicResource SystemAccentColor}" />
+  </Style>
+  <Style Selector="Button.secret:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource SystemAccentColorLight1}" />
+  </Style>
+  <Style Selector="Button.secret:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.secret TextBlock.revealed">
+    <Setter Property="FontFamily" Value="{StaticResource CmMonoFont}" />
+  </Style>
+
+  <Style Selector="Border.overlay">
+    <Setter Property="Background" Value="#B8070910" />
+  </Style>
+  <Style Selector="Border.dialog">
+    <Setter Property="Background" Value="{StaticResource CmCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource CmBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="26,22" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="BoxShadow" Value="0 12 40 0 #A0000000" />
+  </Style>
+
+  <Style Selector="ListBox.log">
+    <Setter Property="Background" Value="{StaticResource CmHeaderBrush}" />
+    <Setter Property="FontFamily" Value="{StaticResource CmMonoFont}" />
+    <Setter Property="FontSize" Value="11.5" />
+  </Style>
+  <Style Selector="ListBox.log ListBoxItem">
+    <Setter Property="Padding" Value="12,1" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+</Styles>

@@ -1,0 +1,287 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using ChainMail.Core.Model;
+using ChainMail.Core.Net;
+using ChainMail.Core.Protocol;
+
+namespace ChainMail.Core.Mesh;
+
+/// <summary>One network this node belongs to (or is in the middle of joining).</summary>
+internal sealed class MeshNetwork(NetworkId id, string name)
+{
+    /// <summary>Every network gets its own 10.x.0.0/16.</summary>
+    public const byte PrefixLength = 16;
+
+    /// <summary>Hard upper bounds to stop gossip floods from exhausting memory or disk.</summary>
+    public const int MaxPeers = 256;
+    public const int MaxTombstones = 512;
+
+    private static readonly Comparison<Peer> ComparePeerForSnapshot = static (a, b) =>
+    {
+        int c = StringComparer.OrdinalIgnoreCase.Compare(a.DisplayName, b.DisplayName);
+        return c != 0 ? c : a.Id.CompareTo(b.Id);
+    };
+
+    private volatile Peer[] _peerArray = [];
+    private volatile Dictionary<NodeId, Peer> _peerIndex = new();
+    private uint _subnetBase;
+    private uint _myIp;
+    private bool _isJoining;
+    private volatile bool _canDeliverData;
+    private uint _cachedSubnetBase;
+    private string _cachedSubnetText = "";
+    private uint _cachedMyIp;
+    private string _cachedMyIpText = "";
+    private Func<NodeId, MemberRecord?>? _knownRecordLookup;
+
+    public NetworkId Id { get; } = id;
+    public string Name { get; set; } = name;
+
+    /// <summary>The network key every member holds. Empty while joining.</summary>
+    public byte[] Psk { get; private set; } = [];
+
+    /// <summary>Public, non-secret tag derived from the key; tells a responder which key a handshake uses.</summary>
+    public ulong PskTag { get; private set; }
+
+    public uint SubnetBase
+    {
+        get => _subnetBase;
+        set
+        {
+            _subnetBase = value;
+            UpdateDeliverable();
+        }
+    }
+
+    public uint MyIp
+    {
+        get => _myIp;
+        set
+        {
+            _myIp = value;
+            UpdateDeliverable();
+        }
+    }
+
+    /// <summary>True between pasting an invite and receiving the inviter's welcome.</summary>
+    public bool IsJoining
+    {
+        get => _isJoining;
+        set
+        {
+            _isJoining = value;
+            UpdateDeliverable();
+        }
+    }
+
+    /// <summary>Cached lock-free check for the inbound data plane (non-joining, valid /16 subnet and host IP).</summary>
+    public bool CanDeliverData => _canDeliverData;
+
+    private void UpdateDeliverable() =>
+        _canDeliverData = !_isJoining &&
+                          IPv4.IsValidChainMailSubnet(_subnetBase) &&
+                          IPv4.IsValidHostInSubnet(_myIp, _subnetBase);
+
+    public MemberRecord Self { get; set; } = null!;
+
+    /// <summary>Other members, keyed by id. Only touch under the node lock.</summary>
+    public Dictionary<NodeId, Peer> Peers { get; } = new();
+
+    /// <summary>Records of members who left, so gossip can't bring them back.</summary>
+    public Dictionary<NodeId, MemberRecord> Tombstones { get; } = new();
+
+    /// <summary>Lock-free snapshot of <see cref="Peers"/> for the data plane.</summary>
+    public Peer[] PeerArray => _peerArray;
+
+    public uint BroadcastAddress => SubnetBase | 0x0000FFFF;
+
+    public string SubnetText
+    {
+        get
+        {
+            uint s = SubnetBase;
+            if (s == 0)
+            {
+                return "";
+            }
+
+            if (s != _cachedSubnetBase || _cachedSubnetText.Length == 0)
+            {
+                _cachedSubnetBase = s;
+                _cachedSubnetText = $"{IPv4.Format(s)}/{PrefixLength}";
+            }
+
+            return _cachedSubnetText;
+        }
+    }
+
+    public string MyIpText
+    {
+        get
+        {
+            uint ip = MyIp;
+            if (ip == 0)
+            {
+                return "";
+            }
+
+            if (ip != _cachedMyIp || _cachedMyIpText.Length == 0)
+            {
+                _cachedMyIp = ip;
+                _cachedMyIpText = IPv4.Format(ip);
+            }
+
+            return _cachedMyIpText;
+        }
+    }
+
+    public Func<NodeId, MemberRecord?> KnownRecordLookup => _knownRecordLookup ??= FindKnownRecord;
+
+    public MemberRecord? FindKnownRecord(NodeId id)
+    {
+        if (Self is not null && Self.Id == id && Self.IsSigned)
+        {
+            return Self;
+        }
+
+        if (Peers.TryGetValue(id, out Peer? peer) && peer.Record.IsSigned)
+        {
+            return peer.Record;
+        }
+
+        if (Tombstones.TryGetValue(id, out MemberRecord? tombstone) && tombstone.IsSigned)
+        {
+            return tombstone;
+        }
+
+        return null;
+    }
+
+    public bool InSubnet(uint address) => SubnetBase != 0 && (address & 0xFFFF0000) == SubnetBase;
+
+    public bool TryGetPeerLockFree(NodeId id, out Peer? peer) => _peerIndex.TryGetValue(id, out peer);
+
+    public void SetPsk(byte[] psk)
+    {
+        if (psk.Length != ControlMessages.PskSize)
+        {
+            throw new ArgumentException($"Network PSK must be {ControlMessages.PskSize} bytes.", nameof(psk));
+        }
+
+        if (Psk.Length > 0)
+        {
+            CryptographicOperations.ZeroMemory(Psk);
+        }
+
+        Psk = psk.ToArray();
+        PskTag = ComputeTag(Psk);
+    }
+
+    public void ZeroPsk()
+    {
+        if (Psk.Length > 0)
+        {
+            CryptographicOperations.ZeroMemory(Psk);
+        }
+
+        Psk = [];
+        PskTag = 0;
+    }
+
+    public void RefreshIndexes()
+    {
+        int count = Peers.Count;
+        if (count == 0)
+        {
+            _peerArray = [];
+            _peerIndex = new Dictionary<NodeId, Peer>();
+            return;
+        }
+
+        var array = new Peer[count];
+        int i = 0;
+        foreach (Peer peer in Peers.Values)
+        {
+            array[i++] = peer;
+        }
+
+        if (count > 1)
+        {
+            Array.Sort(array, ComparePeerForSnapshot);
+        }
+
+        _peerArray = array;
+        _peerIndex = new Dictionary<NodeId, Peer>(Peers);
+    }
+
+    /// <summary>Populates <paramref name="destination"/> with signed records worth gossiping (zero allocation).</summary>
+    public void FillAllRecords(List<MemberRecord> destination)
+    {
+        destination.Clear();
+        if (Self.Version > 0 && Self.IsSigned)
+        {
+            destination.Add(Self);
+        }
+
+        foreach (Peer peer in Peers.Values)
+        {
+            if (peer.Record.Version > 0 && peer.Record.IsSigned)
+            {
+                destination.Add(peer.Record);
+            }
+        }
+
+        foreach (MemberRecord tombstone in Tombstones.Values)
+        {
+            if (tombstone.IsSigned)
+            {
+                destination.Add(tombstone);
+            }
+        }
+    }
+
+    /// <summary>Signed records worth gossiping: ourselves, known members and tombstones.</summary>
+    public List<MemberRecord> AllRecords()
+    {
+        var records = new List<MemberRecord>(Peers.Count + Tombstones.Count + 1);
+        FillAllRecords(records);
+        return records;
+    }
+
+    private static ulong ComputeTag(ReadOnlySpan<byte> psk)
+    {
+        ReadOnlySpan<byte> domain = "ChainMail psk tag"u8;
+        Span<byte> input = stackalloc byte[domain.Length + ControlMessages.PskSize];
+        Span<byte> digest = stackalloc byte[32];
+        try
+        {
+            domain.CopyTo(input);
+            psk.CopyTo(input[domain.Length..]);
+            SHA256.HashData(input, digest);
+            return BinaryPrimitives.ReadUInt64LittleEndian(digest) | 1;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(input);
+        }
+    }
+}
+
+internal static class MemberVersions
+{
+    /// <summary>Versions are time-based so a node's record always wins over what it published before a restart.</summary>
+    public static ulong Next(ulong previous)
+    {
+        if (previous == ulong.MaxValue)
+        {
+            return ulong.MaxValue;
+        }
+
+        ulong now = (ulong)DateTime.UtcNow.Ticks;
+        return Math.Max(previous + 1, now);
+    }
+
+    public static ulong MaxAcceptable() => (ulong)DateTime.UtcNow.AddDays(1).Ticks;
+
+    public static bool IsAcceptable(ulong version) => version > 0 && version < ulong.MaxValue && version <= MaxAcceptable();
+}

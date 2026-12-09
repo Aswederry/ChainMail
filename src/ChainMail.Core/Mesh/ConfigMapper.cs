@@ -1,0 +1,256 @@
+using System.Security.Cryptography;
+using ChainMail.Core.Config;
+using ChainMail.Core.Crypto;
+using ChainMail.Core.Diagnostics;
+using ChainMail.Core.Model;
+using ChainMail.Core.Net;
+using ChainMail.Core.Protocol;
+
+namespace ChainMail.Core.Mesh;
+
+/// <summary>Converts between the runtime mesh state and the saved <see cref="AppConfig"/>.</summary>
+internal static class ConfigMapper
+{
+    /// <summary>Snapshot of everything worth saving. Call under the node lock.</summary>
+    public static AppConfig Capture(MeshContext ctx, NodeSettings settings)
+    {
+        Span<byte> privateKey = stackalloc byte[P256.PrivateKeySize];
+        string identityPrivateKey;
+        try
+        {
+            ctx.Identity.ExportPrivateKey(privateKey);
+            identityPrivateKey = Convert.ToBase64String(privateKey);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(privateKey);
+        }
+
+        var config = new AppConfig
+        {
+            DisplayName = ctx.DisplayName,
+            IdentityPrivateKey = identityPrivateKey,
+            IdentityPublicKey = Convert.ToBase64String(ctx.Identity.PublicKey),
+            UdpPort = settings.UdpPort,
+            StunServers = settings.StunServers.ToList(),
+            PreferAdapterForBroadcast = settings.PreferAdapterForBroadcast,
+            MarkAdapterPrivate = settings.MarkAdapterPrivate,
+        };
+
+        foreach (MeshNetwork network in ctx.Networks.Values)
+        {
+            if (network.IsJoining || network.Psk.Length != ControlMessages.PskSize)
+            {
+                continue;
+            }
+
+            var saved = new NetworkConfig
+            {
+                Id = network.Id.ToString(),
+                Name = network.Name,
+                Psk = Convert.ToBase64String(network.Psk),
+                Subnet = IPv4.Format(network.SubnetBase),
+                MyIp = IPv4.Format(network.MyIp),
+                SelfVersion = network.Self.Version,
+            };
+
+            foreach (Peer peer in network.Peers.Values)
+            {
+                saved.Members.Add(ToConfig(peer.Record, peer.Paths.GetCandidates()));
+            }
+
+            foreach (MemberRecord tombstone in network.Tombstones.Values)
+            {
+                saved.Members.Add(ToConfig(tombstone, []));
+            }
+
+            config.Networks.Add(saved);
+        }
+
+        return config;
+    }
+
+    /// <summary>Rebuilds networks and members from saved config. Call under the node lock.</summary>
+    public static void Restore(MeshContext ctx, AppConfig config)
+    {
+        long now = MeshContext.Now;
+        var usedSubnets = new HashSet<uint>();
+        foreach (NetworkConfig saved in config.Networks)
+        {
+            if (saved is null)
+            {
+                continue;
+            }
+
+            string cleanName = Log.SanitizeText(saved.Name).Trim();
+            if (cleanName.Length == 0)
+            {
+                cleanName = "Network";
+            }
+            else if (cleanName.Length > 64)
+            {
+                cleanName = cleanName[..64];
+            }
+
+            try
+            {
+                NetworkId networkId = NetworkId.Parse(saved.Id);
+                byte[] psk = Convert.FromBase64String(saved.Psk);
+                try
+                {
+                    if (psk.Length != ControlMessages.PskSize)
+                    {
+                        throw new FormatException("invalid network key length");
+                    }
+
+                    if (!IPv4.TryParse(saved.Subnet, out uint subnet) ||
+                        !IPv4.IsValidChainMailSubnet(subnet) ||
+                        !IPv4.TryParse(saved.MyIp, out uint myIp) ||
+                        !IPv4.IsValidHostInSubnet(myIp, subnet))
+                    {
+                        throw new FormatException("invalid subnet or host address");
+                    }
+
+                    if (!usedSubnets.Add(subnet))
+                    {
+                        throw new FormatException("duplicate subnet");
+                    }
+
+                    var network = new MeshNetwork(networkId, cleanName);
+                    network.SetPsk(psk);
+                    network.SubnetBase = subnet;
+                    network.MyIp = myIp;
+                    ulong selfVersion = MemberVersions.IsAcceptable(saved.SelfVersion) ? saved.SelfVersion : 0;
+                    network.Self = new MemberRecord
+                    {
+                        Id = ctx.Me,
+                        StaticKey = ctx.Identity.PublicKey,
+                        Name = ctx.DisplayName,
+                        VirtualIp = myIp,
+                        Version = MemberVersions.Next(selfVersion),
+                    }.Sign(ctx.Identity, network.Id);
+
+                    foreach (MemberConfig member in saved.Members)
+                    {
+                        if (member is null)
+                        {
+                            continue;
+                        }
+
+                        RestoreMember(ctx, network, member, now);
+                    }
+
+                    ctx.Networks[network.Id] = network;
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(psk);
+                }
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException or CryptographicException)
+            {
+                ctx.Log.Error($"Skipped saved network \"{cleanName}\": {ex.Message}");
+            }
+        }
+    }
+
+    private static void RestoreMember(MeshContext ctx, MeshNetwork network, MemberConfig member, long now)
+    {
+        byte[] staticKey;
+        try
+        {
+            staticKey = Convert.FromBase64String(member.StaticKey);
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException)
+        {
+            return;
+        }
+
+        if (staticKey.Length != P256.PublicKeySize || !P256.IsValidPublicKey(staticKey))
+        {
+            return;
+        }
+
+        NodeId id = NodeId.FromPublicKey(staticKey);
+        if (id == ctx.Me)
+        {
+            return;
+        }
+
+        IPv4.TryParse(member.Ip, out uint ip);
+        if (!member.Left && !IPv4.IsValidHostInSubnet(ip, network.SubnetBase))
+        {
+            return;
+        }
+
+        IPv4Endpoint[] rawEndpoints = member.Endpoints
+            .Select(static e => IPv4Endpoint.TryParse(e, out IPv4Endpoint ep) ? ep : default)
+            .Where(static e => !e.IsEmpty)
+            .Take(MemberRecord.MaxCandidates)
+            .ToArray();
+
+        byte[] signature = [];
+        if (!string.IsNullOrWhiteSpace(member.Signature))
+        {
+            try
+            {
+                signature = Convert.FromBase64String(member.Signature);
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException)
+            {
+                return;
+            }
+        }
+
+        ulong version = MemberVersions.IsAcceptable(member.Version) ? member.Version : 0;
+        var record = new MemberRecord
+        {
+            Id = id,
+            StaticKey = staticKey,
+            Name = signature.Length > 0 ? member.Name : Log.SanitizeText(member.Name).Trim(),
+            VirtualIp = ip,
+            Version = version,
+            Flags = member.Left ? MemberFlags.Left : MemberFlags.None,
+            Candidates = rawEndpoints,
+            Signature = signature,
+        };
+
+        // If a signature is stored, reject tampered/invalid records; unsigned records from legacy configs
+        // are kept locally for reconnection and replaced once the peer gossips its signed record.
+        if (signature.Length > 0 && !record.VerifySignature(network.Id))
+        {
+            return;
+        }
+
+        if (record.HasLeft)
+        {
+            if (network.Tombstones.Count < MeshNetwork.MaxTombstones)
+            {
+                network.Tombstones[record.Id] = record;
+            }
+        }
+        else if (network.Peers.Count < MeshNetwork.MaxPeers)
+        {
+            var peer = new Peer(network, record, now);
+            peer.Paths.SetRecordCandidates(rawEndpoints.Where(ctx.IsValidCandidate).Distinct().ToArray());
+            network.Peers[record.Id] = peer;
+        }
+    }
+
+    private static MemberConfig ToConfig(MemberRecord record, List<IPv4Endpoint> endpoints) => new()
+    {
+        Id = record.Id.ToString(),
+        StaticKey = Convert.ToBase64String(record.StaticKey),
+        Name = record.Name,
+        Ip = IPv4.Format(record.VirtualIp),
+        Version = record.Version,
+        Left = record.HasLeft,
+        Signature = record.IsSigned ? Convert.ToBase64String(record.Signature) : null,
+        // Preserve the signed record's exact Candidates when signed so Signature verifies cleanly on restore.
+        Endpoints = (record.IsSigned
+            ? record.Candidates.Take(MemberRecord.MaxCandidates)
+            : endpoints.Take(MemberRecord.MaxCandidates))
+            .Select(e => e.ToString())
+            .ToList(),
+    };
+}

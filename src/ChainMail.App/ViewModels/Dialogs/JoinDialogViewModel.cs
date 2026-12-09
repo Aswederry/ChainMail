@@ -1,0 +1,161 @@
+using ChainMail.Core.Diagnostics;
+using ChainMail.Core.Mesh;
+using ChainMail.Core.Model;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace ChainMail.App.ViewModels.Dialogs;
+
+/// <summary>Joiner side: paste the invite, send back the reply code, wait to be let in.</summary>
+public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : DialogViewModel(owner), IDisposable
+{
+    private readonly CancellationTokenSource _cts = new();
+    private JoinHandle? _handle;
+    private bool _closed;
+    private bool _joinInFlight;
+
+    [ObservableProperty]
+    private string _inviteCode = "";
+
+    [ObservableProperty]
+    private string _replyCode = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEnterStep), nameof(IsWaitStep), nameof(IsDoneStep))]
+    private int _step;
+
+    [ObservableProperty]
+    private string _waitText = "";
+
+    [ObservableProperty]
+    private string _doneText = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    private string? _error;
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    private string _copyLabel = "Copy";
+
+    public bool IsEnterStep => Step == 0;
+
+    public bool IsWaitStep => Step == 1;
+
+    public bool IsDoneStep => Step == 2;
+
+    public bool HasError => Error is not null;
+
+    public void Dispose()
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        _closed = true;
+        _cts.Cancel();
+        if (Step != 2)
+        {
+            _handle?.Cancel();
+        }
+
+        if (!_joinInFlight)
+        {
+            _cts.Dispose();
+        }
+    }
+
+    [RelayCommand]
+    private async Task Join()
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        Error = null;
+        IsBusy = true;
+        _joinInFlight = true;
+        CancellationToken token = _cts.Token;
+        try
+        {
+            JoinHandle handle = await Node.BeginJoinAsync(InviteCode ?? "", token);
+            if (_closed)
+            {
+                handle.Cancel();
+                return;
+            }
+
+            _handle = handle;
+            ReplyCode = handle.ReplyCode;
+            WaitText = $"Send this reply code back to {handle.InviterName}. You'll be connected to \"{handle.NetworkName}\" as soon as they paste it.";
+            Step = 1;
+            _ = WaitForWelcomeAsync(handle);
+        }
+        catch (OperationCanceledException) when (_closed)
+        {
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidOperationException or OperationCanceledException)
+        {
+            if (!_closed)
+            {
+                Error = ex.Message;
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+            _joinInFlight = false;
+            if (_closed)
+            {
+                _cts.Dispose();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task Copy()
+    {
+        if (await Owner.CopyAsync(ReplyCode))
+        {
+            CopyLabel = "Copied";
+        }
+    }
+
+    private async Task WaitForWelcomeAsync(JoinHandle handle)
+    {
+        try
+        {
+            NetworkId id = await handle.Completion;
+            if (_closed)
+            {
+                return;
+            }
+
+            Owner.ShowNetwork(id);
+            string address = Owner.SelectedNetwork?.MyIp ?? "";
+            DoneText = $"You're in \"{handle.NetworkName}\". Your address there is {address}.";
+            Step = 2;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException)
+        {
+            if (!_closed)
+            {
+                Error = ex.Message;
+                Step = 0;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Unexpected error while joining: {ex}");
+            if (!_closed)
+            {
+                Error = ex.Message;
+                Step = 0;
+            }
+        }
+    }
+}

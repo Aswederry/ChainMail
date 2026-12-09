@@ -1,0 +1,484 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using ChainMail.Core.Buffers;
+using ChainMail.Core.Diagnostics;
+using ChainMail.Core.Model;
+using ChainMail.Core.Net;
+using ChainMail.Core.Protocol;
+
+namespace ChainMail.Core.Mesh;
+
+/// <summary>An invite this node handed out and is waiting on.</summary>
+internal sealed class PendingInvite
+{
+    public required ulong InviteId { get; init; }
+    public required byte[] Secret { get; init; }
+    public required MeshNetwork Network { get; init; }
+    public required DateTimeOffset ExpiresAt { get; init; }
+    public IPv4Endpoint[] JoinerCandidates { get; set; } = [];
+    public string? JoinerName { get; set; }
+    public NodeId? ExpectedJoinerId { get; set; }
+    public NodeId? UsedBy { get; set; }
+    public long PunchUntil { get; set; }
+    public long NextPunch { get; set; }
+    public long NextStunRefresh { get; set; }
+
+    public bool IsExpired => DateTimeOffset.UtcNow > ExpiresAt;
+
+    public void ZeroSecret() => CryptographicOperations.ZeroMemory(Secret);
+}
+
+/// <summary>
+/// Inviter side of joining: creates invite codes, verifies and pins the joiner's authenticated
+/// reply code, punches toward them, admits them when their handshake (keyed with the one-time
+/// secret) arrives, and hands over the network key in a welcome message once the session confirms.
+/// </summary>
+internal sealed class InviteService(MeshContext ctx) : IDisposable
+{
+    private readonly Dictionary<ulong, PendingInvite> _invites = new();
+
+    public int ActiveCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (PendingInvite invite in _invites.Values)
+            {
+                if (!invite.IsExpired && invite.UsedBy is null)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+    }
+
+    public void AppendTagKeys(Dictionary<ulong, TagKeyEntry> index)
+    {
+        foreach (PendingInvite invite in _invites.Values)
+        {
+            if (!invite.IsExpired && invite.Secret.Length == InviteCode.SecretSize)
+            {
+                index[invite.InviteId] = new TagKeyEntry(
+                    invite.InviteId,
+                    (byte[])invite.Secret.Clone(),
+                    invite.Network.Id,
+                    TagKeyKind.OutgoingInvite);
+            }
+        }
+    }
+
+    public async Task<string> CreateInviteAsync(NetworkId networkId, CancellationToken cancellationToken)
+    {
+        lock (ctx.Sync)
+        {
+            if (!ctx.Networks.TryGetValue(networkId, out MeshNetwork? network) || network.IsJoining)
+            {
+                throw new InvalidOperationException("You can only invite people to a network you're in.");
+            }
+        }
+
+        IPv4Endpoint[] candidates = await ctx.Candidates.GatherForInviteAsync(cancellationToken).ConfigureAwait(false);
+
+        lock (ctx.Sync)
+        {
+            if (!ctx.Networks.TryGetValue(networkId, out MeshNetwork? network) || network.IsJoining)
+            {
+                throw new InvalidOperationException("You left that network.");
+            }
+
+            Span<byte> idBytes = stackalloc byte[8];
+            ulong inviteId;
+            do
+            {
+                RandomNumberGenerator.Fill(idBytes);
+                inviteId = BinaryPrimitives.ReadUInt64LittleEndian(idBytes) | 1;
+            }
+            while (_invites.ContainsKey(inviteId) || ctx.FindNetworkByPskTag(inviteId) is not null);
+
+            long now = MeshContext.Now;
+            var invite = new PendingInvite
+            {
+                InviteId = inviteId,
+                Secret = RandomNumberGenerator.GetBytes(InviteCode.SecretSize),
+                Network = network,
+                ExpiresAt = DateTimeOffset.UtcNow + ctx.Timings.InviteLifetime,
+                NextStunRefresh = now + ctx.Timings.StunKeepaliveMs,
+            };
+            _invites[invite.InviteId] = invite;
+            ctx.RefreshTagIndex();
+
+            if (candidates.Length == 0)
+            {
+                ctx.Log.Warn("This invite has no addresses in it; the other person won't be able to reach you.");
+            }
+            else if (!candidates.Any(c => !c.IsPrivate))
+            {
+                ctx.Log.Warn("Couldn't find this PC's public address, so the invite only works on your local network.");
+            }
+
+            ctx.Log.Info($"{network.Name}: created an invite (valid {ctx.Timings.InviteLifetime.TotalMinutes:0} minutes).");
+            return new InviteCode
+            {
+                NetworkId = network.Id,
+                NetworkName = network.Name,
+                InviteId = invite.InviteId,
+                Secret = invite.Secret,
+                InviterStaticKey = ctx.Identity.PublicKey,
+                InviterName = ctx.DisplayName,
+                ExpiresAt = invite.ExpiresAt,
+                Candidates = candidates,
+            }.Encode();
+        }
+    }
+
+    /// <summary>The joiner's reply code was pasted: verify HMAC, pin joiner identity, and start punching.</summary>
+    public string AcceptReply(string replyText) => AcceptReply(replyText, out _);
+
+    /// <summary>The joiner's reply code was pasted: verify HMAC, pin joiner identity, and start punching.</summary>
+    public string AcceptReply(string replyText, out NodeId joinerId)
+    {
+        if (!ReplyCode.TryPeekInviteId(replyText, out ulong inviteId))
+        {
+            throw new FormatException("That doesn't look like a ChainMail reply code.");
+        }
+
+        lock (ctx.Sync)
+        {
+            if (!_invites.TryGetValue(inviteId, out PendingInvite? invite) || invite.IsExpired)
+            {
+                throw new InvalidOperationException("That reply doesn't match an open invite from this PC. Create a new invite and try again.");
+            }
+
+            if (invite.UsedBy is not null)
+            {
+                throw new InvalidOperationException("Someone already joined with this invite. Create a new one.");
+            }
+
+            ReplyCode reply = ReplyCode.Decode(replyText, invite.Secret);
+            if (reply.InviteId != invite.InviteId || reply.JoinerId == ctx.Me)
+            {
+                throw new FormatException("The reply code doesn't match this invite.");
+            }
+
+            IPv4Endpoint[] validCandidates = ctx.FilterValidCandidates(reply.Candidates);
+            string cleanName = Log.SanitizeText(reply.JoinerName).Trim();
+            long now = MeshContext.Now;
+            invite.ExpectedJoinerId = reply.JoinerId;
+            invite.JoinerCandidates = validCandidates;
+            invite.JoinerName = cleanName;
+            invite.PunchUntil = now + ctx.Timings.InvitePunchDurationMs;
+            invite.NextPunch = now;
+            Punch(invite);
+            ctx.Log.Info($"{invite.Network.Name}: connecting to {(cleanName.Length > 0 ? cleanName : reply.JoinerId.ToShortString())} ({string.Join(", ", validCandidates)})...");
+            joinerId = reply.JoinerId;
+            return cleanName;
+        }
+    }
+
+    public PendingInvite? FindByTag(ulong tag) =>
+        _invites.TryGetValue(tag, out PendingInvite? invite) && !invite.IsExpired ? invite : null;
+
+    /// <summary>A valid invite handshake arrived: make (or find) the joiner's member entry. Under the lock.</summary>
+    public Peer? AdmitJoiner(PendingInvite invite, byte[] joinerStatic)
+    {
+        NodeId id = NodeId.FromPublicKey(joinerStatic);
+        MeshNetwork network = invite.Network;
+        if (id == ctx.Me || network.IsJoining || !ctx.Networks.ContainsKey(network.Id))
+        {
+            return null;
+        }
+
+        // If a reply code was accepted, only that authenticated joiner identity may redeem the invite.
+        if (invite.ExpectedJoinerId is { } expected && expected != id)
+        {
+            return null;
+        }
+
+        // One person per invite (retries from the same person are fine).
+        if (invite.UsedBy is { } used && used != id)
+        {
+            return null;
+        }
+
+        if (network.Peers.TryGetValue(id, out Peer? existing))
+        {
+            invite.UsedBy = id;
+            return existing;
+        }
+
+        if (network.Peers.Count >= MeshNetwork.MaxPeers)
+        {
+            return null;
+        }
+
+        invite.UsedBy = id;
+        network.Tombstones.Remove(id, out MemberRecord? oldTombstone);
+        var record = new MemberRecord
+        {
+            Id = id,
+            StaticKey = joinerStatic,
+            Name = invite.JoinerName ?? "",
+            VirtualIp = AddressAllocator.AllocateHost(network, id),
+            Version = oldTombstone?.Version ?? 0, // provisional & unsigned; replaced when joiner's signed Self arrives
+            Candidates = invite.JoinerCandidates.Take(MemberRecord.MaxCandidates).ToArray(),
+        };
+        var peer = new Peer(network, record, MeshContext.Now) { PriorTombstone = oldTombstone };
+        network.Peers[id] = peer;
+        ctx.TopologyChanged();
+        return peer;
+    }
+
+    /// <summary>Marks a joiner as awaiting welcome delivery once its responder session confirms.</summary>
+    public void OnJoinerAdmitted(PendingInvite invite, Peer peer, long now)
+    {
+        peer.WelcomePending = invite;
+        peer.WelcomeAttempts = 0;
+        peer.NextWelcomeAt = now;
+    }
+
+    /// <summary>Called once the joiner's first authenticated transport packet confirms the responder session.</summary>
+    public void OnJoinerConfirmed(Peer peer)
+    {
+        if (peer.WelcomePending is not null && peer.Current is not null)
+        {
+            SendWelcome(peer, MeshContext.Now);
+        }
+    }
+
+    public void OnWelcomeAck(Peer peer)
+    {
+        if (peer.WelcomePending is not { } invite)
+        {
+            return;
+        }
+
+        peer.WelcomePending = null;
+        RemoveInvite(invite.InviteId);
+        ctx.Log.Info($"{peer.Network.Name}: {Log.SanitizeText(peer.DisplayName)} joined as {ctx.Describe(peer.Record.VirtualIp)}.");
+        // Now that the joiner has exited IsJoining, send our full signed Roster and Neighbors immediately.
+        ctx.Gossip.OnPeerConnected(peer);
+        if (peer.Record.IsSigned)
+        {
+            ctx.Gossip.PushSingleRecord(peer.Network, peer.Record);
+        }
+    }
+
+    public void RemoveForPeer(Peer peer)
+    {
+        if (peer.WelcomePending is not null)
+        {
+            peer.WelcomePending = null;
+        }
+
+        if (_invites.Count == 0)
+        {
+            return;
+        }
+
+        List<ulong>? toRemove = null;
+        foreach (PendingInvite invite in _invites.Values)
+        {
+            if (invite.UsedBy == peer.Id || invite.ExpectedJoinerId == peer.Id)
+            {
+                (toRemove ??= []).Add(invite.InviteId);
+            }
+        }
+
+        if (toRemove is not null)
+        {
+            for (int i = 0; i < toRemove.Count; i++)
+            {
+                if (_invites.Remove(toRemove[i], out PendingInvite? invite))
+                {
+                    invite.ZeroSecret();
+                }
+            }
+
+            ctx.RefreshTagIndex();
+        }
+    }
+
+    public void RemoveFor(MeshNetwork network)
+    {
+        if (_invites.Count == 0)
+        {
+            return;
+        }
+
+        List<ulong>? toRemove = null;
+        foreach (PendingInvite invite in _invites.Values)
+        {
+            if (invite.Network == network)
+            {
+                (toRemove ??= []).Add(invite.InviteId);
+            }
+        }
+
+        if (toRemove is not null)
+        {
+            for (int i = 0; i < toRemove.Count; i++)
+            {
+                if (_invites.Remove(toRemove[i], out PendingInvite? invite))
+                {
+                    invite.ZeroSecret();
+                }
+            }
+
+            ctx.RefreshTagIndex();
+        }
+    }
+
+    public void Tick(long now)
+    {
+        bool indexDirty = false;
+        if (_invites.Count > 0)
+        {
+            List<ulong>? expiredInvites = null;
+            foreach (PendingInvite invite in _invites.Values)
+            {
+                if (invite.IsExpired)
+                {
+                    (expiredInvites ??= []).Add(invite.InviteId);
+                    continue;
+                }
+
+                if (invite.UsedBy is null && now < invite.PunchUntil && now >= invite.NextPunch)
+                {
+                    invite.NextPunch = now + ctx.Timings.InvitePunchIntervalMs;
+                    Punch(invite);
+                }
+
+                // Keep our router's mapping (and so the address in the invite) alive while we wait.
+                if (invite.UsedBy is null && now >= invite.NextStunRefresh)
+                {
+                    invite.NextStunRefresh = now + ctx.Timings.StunKeepaliveMs;
+                    ctx.Candidates.RefreshStunInBackground();
+                }
+            }
+
+            if (expiredInvites is not null)
+            {
+                for (int i = 0; i < expiredInvites.Count; i++)
+                {
+                    if (_invites.Remove(expiredInvites[i], out PendingInvite? invite))
+                    {
+                        invite.ZeroSecret();
+                        indexDirty = true;
+                    }
+                }
+            }
+        }
+
+        bool topologyDirty = false;
+        foreach (MeshNetwork network in ctx.Networks.Values)
+        {
+            if (network.IsJoining)
+            {
+                continue;
+            }
+
+            List<Peer>? unconfirmedToRemove = null;
+            foreach (Peer peer in network.Peers.Values)
+            {
+                if (peer.WelcomePending is not { } invite)
+                {
+                    continue;
+                }
+
+                if (invite.IsExpired || peer.WelcomeAttempts >= ctx.Timings.WelcomeMaxAttempts)
+                {
+                    ctx.Log.Warn($"{network.Name}: {Log.SanitizeText(peer.DisplayName)} never confirmed joining.");
+                    peer.WelcomePending = null;
+                    if (_invites.Remove(invite.InviteId))
+                    {
+                        invite.ZeroSecret();
+                        indexDirty = true;
+                    }
+
+                    if (!peer.Record.IsSigned)
+                    {
+                        (unconfirmedToRemove ??= []).Add(peer);
+                    }
+
+                    continue;
+                }
+
+                if (peer.Current is not null && now >= peer.NextWelcomeAt)
+                {
+                    SendWelcome(peer, now);
+                }
+            }
+
+            if (unconfirmedToRemove is not null)
+            {
+                for (int i = 0; i < unconfirmedToRemove.Count; i++)
+                {
+                    Peer peer = unconfirmedToRemove[i];
+                    ctx.Handshakes.CancelFor(peer);
+                    peer.DropSessions(ctx.Sessions, now);
+                    network.Peers.Remove(peer.Id);
+                    if (peer.PriorTombstone is { } prior)
+                    {
+                        network.Tombstones[peer.Id] = prior;
+                    }
+
+                    topologyDirty = true;
+                }
+            }
+        }
+
+        if (topologyDirty)
+        {
+            ctx.TopologyChanged(tagKeysChanged: indexDirty);
+        }
+        else if (indexDirty)
+        {
+            ctx.RefreshTagIndex();
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (PendingInvite invite in _invites.Values)
+        {
+            invite.ZeroSecret();
+        }
+
+        _invites.Clear();
+    }
+
+    private void RemoveInvite(ulong inviteId)
+    {
+        if (_invites.Remove(inviteId, out PendingInvite? invite))
+        {
+            invite.ZeroSecret();
+            ctx.RefreshTagIndex();
+        }
+    }
+
+    private void SendWelcome(Peer peer, long now)
+    {
+        MeshNetwork network = peer.Network;
+        var welcome = new WelcomeMessage(network.Id, network.Name, network.Psk, network.SubnetBase, peer.Record.VirtualIp);
+        Span<byte> buffer = Scratch.Build;
+        int length = ControlMessages.WriteWelcome(buffer, welcome);
+        try
+        {
+            ctx.Sender.Send(peer, buffer[..length]);
+        }
+        finally
+        {
+            Scratch.Zero(buffer[..length]);
+        }
+
+        peer.WelcomeAttempts++;
+        peer.NextWelcomeAt = now + ctx.Timings.WelcomeRetryMs;
+    }
+
+    private void Punch(PendingInvite invite)
+    {
+        ctx.Connections.SendPunches(invite.InviteId, invite.Secret, invite.JoinerCandidates);
+    }
+}

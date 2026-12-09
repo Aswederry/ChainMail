@@ -1,0 +1,90 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Threading;
+using ChainMail.App.ViewModels;
+using ChainMail.Core.Diagnostics;
+
+namespace ChainMail.App.Views;
+
+public partial class MainWindow : Window
+{
+    private WindowState _restoreState = WindowState.Normal;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+    }
+
+    /// <summary>Set once the tray icon exists; without it, hiding the window would lose it.</summary>
+    internal bool CanHideToTray { get; set; }
+
+    /// <summary>Brings the window back from the tray (or the taskbar) to the front.</summary>
+    public void ShowFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = _restoreState;
+        }
+
+        Activate();
+        UpdatePolling();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty)
+        {
+            if (WindowState != WindowState.Minimized)
+            {
+                _restoreState = WindowState;
+            }
+            else if (CanHideToTray && DataContext is MainWindowViewModel { Preferences.MinimizeToTray: true })
+            {
+                // Hide after the minimize finishes, so Windows doesn't animate a window that's already gone.
+                Dispatcher.UIThread.Post(Hide);
+            }
+
+            UpdatePolling();
+        }
+        else if (change.Property == IsVisibleProperty)
+        {
+            UpdatePolling();
+        }
+    }
+
+    private void UpdatePolling()
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.SetPollingPaused(WindowState == WindowState.Minimized || !IsVisible);
+        }
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.CopyToClipboard = async text =>
+            {
+                try
+                {
+                    if (Clipboard is { } clipboard)
+                    {
+                        await clipboard.SetTextAsync(text);
+                        return true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"Couldn't copy to clipboard: {ex.Message}");
+                }
+
+                return false;
+            };
+        }
+    }
+}
