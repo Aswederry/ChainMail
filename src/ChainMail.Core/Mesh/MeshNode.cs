@@ -292,11 +292,22 @@ public sealed class MeshNode : IDisposable
     /// <summary>The address of a .chainmail name, or null if no member has it.</summary>
     public uint? ResolveName(string name)
     {
-        lock (_ctx.Sync)
+        // Lookups come from any program on this computer: answer from a table at most a second old,
+        // so a flood of queries can't keep the node's lock busy.
+        Names.NameTable? table = _nameCache;
+        if (table is null || MeshContext.Now - _nameCacheAt > 1000)
         {
-            return BuildNameTable().TryResolve(name, out uint address) ? address : null;
+            lock (_ctx.Sync)
+            {
+                table = BuildNameTable();
+            }
         }
+
+        return table.TryResolve(name, out uint address) ? address : null;
     }
+
+    private volatile Names.NameTable? _nameCache;
+    private long _nameCacheAt;
 
     /// <summary>The name server's address, when it's running.</summary>
     public System.Net.IPEndPoint? NameServerEndpoint => _names?.Endpoint;
@@ -360,7 +371,10 @@ public sealed class MeshNode : IDisposable
             }
         }
 
-        return Names.NameTable.Build(entries);
+        Names.NameTable built = Names.NameTable.Build(entries);
+        _nameCacheAt = MeshContext.Now;
+        _nameCache = built;
+        return built;
     }
 
     /// <summary>Creates a new network with this node as its first member.</summary>
