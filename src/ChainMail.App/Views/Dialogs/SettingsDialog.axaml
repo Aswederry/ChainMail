@@ -5,10 +5,21 @@
              xmlns:dlg="using:ChainMail.App.ViewModels.Dialogs"
              x:Class="ChainMail.App.Views.Dialogs.SettingsDialog"
              x:DataType="dlg:SettingsDialogViewModel">
-  <StackPanel Spacing="14" Width="700">
-    <TextBlock Text="{x:Static r:Strings.Settings_Title}" Classes="h2" />
+  <DockPanel Width="700">
+    <TextBlock DockPanel.Dock="Top" Text="{x:Static r:Strings.Settings_Title}" Classes="h2" Margin="0,0,0,14" />
 
-    <Grid ColumnDefinitions="*,24,*">
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,14,0,0">
+      <Button Content="{x:Static r:Strings.Settings_OpenDataFolder}" Command="{Binding OpenDataFolderCommand}" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button Content="{x:Static r:Strings.Common_Cancel}" Command="{Binding CloseCommand}" IsCancel="True" />
+        <Button Content="{x:Static r:Strings.Common_Save}" Classes="accent" Command="{Binding SaveCommand}" IsDefault="True" />
+      </StackPanel>
+    </Grid>
+
+    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Error}" Classes="error" TextWrapping="Wrap" Margin="0,14,0,0" IsVisible="{Binding HasError}" />
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <Grid ColumnDefinitions="*,24,*" Margin="0,0,14,0">
 
       <!-- Connection -->
       <StackPanel Spacing="14">
@@ -109,15 +120,6 @@
         </StackPanel>
       </StackPanel>
     </Grid>
-
-    <TextBlock Text="{Binding Error}" Classes="error" IsVisible="{Binding HasError}" />
-
-    <Grid ColumnDefinitions="*,Auto">
-      <Button Content="{x:Static r:Strings.Settings_OpenDataFolder}" Command="{Binding OpenDataFolderCommand}" />
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-        <Button Content="{x:Static r:Strings.Common_Cancel}" Command="{Binding CloseCommand}" IsCancel="True" />
-        <Button Content="{x:Static r:Strings.Common_Save}" Classes="accent" Command="{Binding SaveCommand}" IsDefault="True" />
-      </StackPanel>
-    </Grid>
-  </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
 </UserControl>

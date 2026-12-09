@@ -4,6 +4,7 @@
              xmlns:dlg="using:ChainMail.App.ViewModels.Dialogs"
              x:Class="ChainMail.App.Views.Dialogs.JoinDialog"
              x:DataType="dlg:JoinDialogViewModel">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
   <StackPanel Spacing="12" Width="520">
     <TextBlock Text="{x:Static r:Strings.Join_Title}" Classes="h2" />
 
@@ -39,4 +40,5 @@
       <Button Content="{x:Static r:Strings.Common_Done}" Classes="accent" Command="{Binding CloseCommand}" IsVisible="{Binding IsDoneStep}" />
     </StackPanel>
   </StackPanel>
+  </ScrollViewer>
 </UserControl>

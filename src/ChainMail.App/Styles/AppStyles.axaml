@@ -124,6 +124,7 @@
     <Setter Property="Padding" Value="26,22" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="24" />
     <Setter Property="BoxShadow" Value="0 12 40 0 #A0000000" />
   </Style>
 

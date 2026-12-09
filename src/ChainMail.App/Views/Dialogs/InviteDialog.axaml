@@ -4,6 +4,7 @@
              xmlns:dlg="using:ChainMail.App.ViewModels.Dialogs"
              x:Class="ChainMail.App.Views.Dialogs.InviteDialog"
              x:DataType="dlg:InviteDialogViewModel">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
   <StackPanel Spacing="10" Width="520">
     <TextBlock Text="{Binding Title}" Classes="h2" TextWrapping="Wrap" />
 
@@ -32,4 +33,5 @@
 
     <Button Content="{x:Static r:Strings.Common_Close}" HorizontalAlignment="Right" Command="{Binding CloseCommand}" IsCancel="True" Margin="0,6,0,0" />
   </StackPanel>
+  </ScrollViewer>
 </UserControl>
