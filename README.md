@@ -1,102 +1,132 @@
 # ChainMail
 
-Play LAN games, or run any LAN software, with friends over the internet. You don't need port forwarding, and no server sits in between.
+**ChainMail** is a peer-to-peer virtual private network (VPN) application for Microsoft Windows. It connects computers over the internet as though they shared a local area network (LAN), allowing LAN multiplayer games and other LAN software to be used between remote players. Unlike services such as LogMeIn Hamachi, ChainMail does not rely on a central coordination server: computers are introduced to one another with invite codes and then communicate directly, without port forwarding or changes to router settings.
 
-ChainMail gives every PC in a network a virtual network adapter with a `10.x.y.z` address. To your games those PCs look like they're on the same LAN. LAN discovery works too: ChainMail forwards UDP broadcast and multicast, which games such as Minecraft use to show "LAN worlds".
+| | |
+| --- | --- |
+| **Developer** | Aswederry |
+| **Written in** | C# (.NET, compiled with NativeAOT) |
+| **User interface** | Avalonia |
+| **Operating system** | Windows 10 and Windows 11 (64-bit) |
+| **Type** | Mesh virtual private network |
+| **Releases** | [GitHub Releases](https://github.com/Aswederry/ChainMail/releases) |
 
-## Using it
+## Overview
 
-1. Run `ChainMail.exe`. It asks for administrator rights because it needs to create its virtual network adapter.
-2. When Windows Firewall asks, allow ChainMail. It needs that to receive connections.
-3. One person clicks **Create network**, then **Invite**, and sends the invite code to a friend through any chat.
-4. The friend clicks **Join with invite code** and pastes it. ChainMail gives them a reply code to send back.
-5. The inviter pastes that reply code into the invite window. Both PCs then connect to each other directly.
+Each computer that joins a ChainMail network receives a virtual network adapter with a private address in the `10.0.0.0/8` range. Applications on that computer see the other members of the network as machines on the same LAN and can reach them at those addresses. ChainMail also forwards UDP broadcast and multicast traffic, which many games use to discover sessions on a local network; for example, Minecraft's list of "LAN worlds" works between members as it would on a physical LAN.
 
-Each invite code works once and is valid for 30 minutes. Members who join later connect to everyone else automatically, so only one existing member has to invite each new person.
+The program is distributed as a single self-contained executable of about 24 MB. It requires administrator rights, because creating the virtual adapter is a privileged operation.
 
-### Everyday use
+## Usage
 
-- **On/off switch** in the header (also in the tray menu). Off disconnects you from every network, removes the virtual adapter and closes the UDP port. Your networks are kept, and the other members see you as offline. ChainMail remembers the choice next time it starts.
-- **Minimize to tray**: minimizing hides the window, leaving only the notification-area icon. The icon turns grey while ChainMail is off. Click it, or launch ChainMail again, to bring the window back. You can turn this off in Settings.
-- **Public IP addresses are hidden** until you click them, both yours in the header and the members'. Right-click a shown address to copy it. The activity log hides them too, unless you click **Show IPs**.
-- **Start menu and start with Windows** (Settings, off by default). Both install a copy of ChainMail in `C:\Program Files\ChainMail`, where only administrators can change it. Starting with Windows uses a Task Scheduler task, because Windows won't start an administrator app from the normal startup list. The task starts ChainMail in the tray.
+A network is created by one of its future members. To admit another person, an existing member generates an invite code and sends it to them through any messaging service. The recipient enters the code in ChainMail, which produces a reply code to be sent back; once the inviting member enters the reply code, the two computers connect directly. Invite codes can be used only once and expire after 30 minutes.
 
-### Installing, updating and removing
+Members who join later are introduced to the rest of the network automatically, so each newcomer needs to exchange codes with only one existing member.
 
-- **Install**: when `ChainMail.exe` runs from a download, a bar offers to install it. Installing copies it to `C:\Program Files\ChainMail`, adds it to the Start menu and to Windows' Apps list, then restarts from there. The downloaded file can then be deleted.
-- **Updates**: ChainMail checks GitHub at start and twice a day (you can turn this off in Settings). When a new version is out, a notification and a bar in the window offer **Update and restart**. An update is installed only if it's signed with the ChainMail release key, matches the size and SHA-256 in its signed description, and is newer than the running version.
-- **Versions**: members see each other's ChainMail version on their cards, with a note when one side is older. Older and newer versions keep working together; features added later only work between members who have them.
-- **Uninstall** from Windows' Apps list (Settings > Apps > Installed apps). It asks whether to also delete your networks and identity; by default they're kept.
+### Everyday operation
 
-## How it works without a server
+ChainMail can be switched off without leaving its networks. While off, it disconnects from every network, removes the virtual adapter and closes its network port, and other members see the computer as offline; the setting is remembered between sessions. The application can minimize to the Windows notification area, where its icon is shown in grey while it is switched off.
 
-- **Invite and reply codes** take the place of a matchmaking server. Each code carries the sender's public key, the addresses it can be reached on, and a one-time secret.
-- **Hole punching**: both sides send packets to each other at the same time. This opens a path through both home routers without changing any router settings.
-- **Public STUN** (Cloudflare and Google by default, editable in Settings) is used only while you create or answer an invite. It tells ChainMail your PC's public address. These servers never see your traffic.
-- **Mesh gossip**: once connected, members share who is in the network and how to reach them. New members find everyone without exchanging more codes.
-- **Relay fallback**: if two members can't reach each other directly, their traffic goes through another member they can both reach. It stays end-to-end encrypted. ChainMail keeps trying to switch back to a direct path.
-- **Encryption**: every connection uses a Noise-style handshake (P-256, HKDF-SHA256) and AES-256-GCM.
+To limit accidental disclosure, for example during screen sharing or streaming, public IP addresses are hidden in the interface until clicked. This applies to the user's own address, the addresses of other members, and addresses in the activity log.
 
-## Limits
+ChainMail can optionally add itself to the Start menu and start when the user signs in to Windows. Because Windows does not start applications that require administrator rights from its ordinary startup list, the latter is implemented as a Task Scheduler task, which starts the program in the notification area.
 
-- Windows 10/11 64-bit, IPv4 only.
-- Some networks give every PC a different public port for every destination ("symmetric NAT"). Examples include some mobile hotspots, some carrier-grade NAT, and some company networks. Two PCs that are both on such networks can't connect directly. They can still connect if a third member can reach both of them.
-- If ChainMail runs without administrator rights, you can manage networks, but games won't see each other.
+### Installation and updates
 
-## Files
+When run from a downloaded file, ChainMail offers to install itself. Installation copies the program to `C:\Program Files\ChainMail`, a folder that only administrators can modify, adds a Start menu entry, and registers the program in the Windows list of installed applications, from which it can later be uninstalled. Uninstallation keeps the user's networks and identity by default, so that a reinstalled copy can rejoin them.
 
-When running as administrator, ChainMail keeps its files in folders only administrators can open:
+The program checks GitHub for new releases when it starts and twice a day afterwards; the check can be disabled. When a newer version is available, ChainMail shows a notification and offers to update and restart. An update is installed only if its release description carries a valid signature from the project's release key, the downloaded file matches the size and SHA-256 hash in that description, and its version is newer than the running one. If an updated version fails to start, the previous version is restored.
 
-- `%ProgramData%\ChainMail\Users\<your SID>\config.json`: your identity and networks. Private keys are encrypted with Windows DPAPI.
-- `chainmail.log` (same folder): the activity log.
-- `app.json` (same folder): window and on/off preferences.
-- `%ProgramData%\ChainMail\native\`: libraries that are packed inside the exe and unpacked on first run.
+Members can see which ChainMail version each other member is running. Different versions remain compatible with one another; features introduced in later versions work only between members whose versions support them.
 
-A dev build running without administrator rights uses `%LocalAppData%\ChainMail`, or `CHAINMAIL_DATA_DIR` if set.
+## Design
 
-## Building
+ChainMail is designed to operate without infrastructure of its own. The functions that such programs usually delegate to a central server are distributed among the members of each network.
 
-You need the .NET 11 SDK.
+### Discovery and connection
+
+Invite and reply codes take the place of a matchmaking server. Each code contains the sender's public key, the network addresses at which the sender can be reached, and a single-use secret.
+
+Most home internet connections sit behind network address translation (NAT), which ordinarily prevents incoming connections. ChainMail establishes direct connections through NAT by UDP hole punching: both computers send packets to one another at the same time, causing each router to accept the other's traffic as replies. Universal Plug and Play (UPnP) and other mechanisms that alter router configuration are not used.
+
+To learn its public address, a computer queries public STUN servers (by default those operated by Cloudflare and Google, configurable in the settings). These queries are made only while an invite is being created or answered. STUN servers do not relay or observe any network traffic.
+
+### Mesh and relaying
+
+Once connected, members exchange signed membership records and the addresses at which each member can be reached, a process known as gossip. This allows every member to find and connect to every other member without further codes.
+
+When two members cannot establish a direct connection, their traffic is relayed through a third member that both can reach. Relayed traffic remains end-to-end encrypted between the two members, and ChainMail continues to attempt a direct connection in the background.
+
+### Security
+
+Connections are established with a handshake modeled on the Noise Protocol Framework, using elliptic-curve cryptography on the NIST P-256 curve and HKDF-SHA256 for key derivation. Traffic is encrypted with AES-256-GCM, and session keys are replaced periodically. Private keys stored on disk are encrypted with the Windows Data Protection API (DPAPI).
+
+## Limitations
+
+ChainMail runs only on 64-bit Windows 10 and Windows 11 and supports only IPv4.
+
+Some networks assign a different public port to every destination, a behavior known as symmetric NAT; examples include some mobile hotspots, carrier-grade NAT deployments and corporate networks. Two computers that are both behind symmetric NAT cannot connect directly, although they can still communicate if a third member can reach both of them.
+
+When run without administrator rights, ChainMail can manage networks but cannot create its virtual adapter, so applications on that computer cannot reach other members.
+
+## Data storage
+
+When running with administrator rights, ChainMail stores its data in folders accessible only to administrators:
+
+| Location | Contents |
+| --- | --- |
+| `%ProgramData%\ChainMail\Users\<SID>\config.json` | Identity and network memberships; private keys are encrypted with DPAPI |
+| `%ProgramData%\ChainMail\Users\<SID>\chainmail.log` | Activity log |
+| `%ProgramData%\ChainMail\Users\<SID>\app.json` | Interface preferences |
+| `%ProgramData%\ChainMail\native\` | Native libraries embedded in the executable and unpacked on first run |
+
+`<SID>` is the Windows security identifier of the signed-in user. Development builds running without administrator rights use `%LocalAppData%\ChainMail`, or the folder named by the `CHAINMAIL_DATA_DIR` environment variable.
+
+## Development
+
+### Building
+
+Building requires the .NET 11 SDK. The release executable is produced with:
 
 ```powershell
 .\publish.ps1
 ```
 
-This builds the single self-contained `dist\ChainMail.exe` (NativeAOT, about 24 MB). The native libraries inside it are Brotli-compressed. That needs the `dotnet` CLI; a Visual Studio build embeds them uncompressed, which makes the exe about 12 MB bigger. Add `-AsInvoker` to get a dev build, `dist\ChainMail-dev.exe`, which starts without a UAC prompt. It runs without the virtual adapter.
+This compiles the single self-contained executable `dist\ChainMail.exe` with NativeAOT. The native libraries embedded in it are compressed with Brotli, which requires building with the `dotnet` command-line tools; a build from Visual Studio embeds them uncompressed, producing a file about 12 MB larger. The `-AsInvoker` switch produces a development build, `dist\ChainMail-dev.exe`, which starts without a User Account Control prompt and runs without the virtual adapter.
 
-Run the tests:
+### Testing
+
+The test suite comprises unit tests and integration tests that run complete nodes over the loopback interface:
 
 ```powershell
 dotnet test --project tests/ChainMail.Tests
 ```
 
-The tests use real UDP on loopback.
+A second instance can be run on the same computer by setting `CHAINMAIL_DATA_DIR` to a different folder.
 
-To run a second instance on the same PC, set `CHAINMAIL_DATA_DIR` to a different folder.
+### Releases
 
-### Releasing
-
-Releases are signed with an ECDSA P-256 key that only the maintainer holds. Its public half is built into the app (`src/ChainMail.App/Services/Updates/ReleaseKey.cs`). The key tool is `tools/ChainMail.ReleaseTool`:
+Releases are signed with an ECDSA P-256 key held by the maintainer, whose public half is embedded in the application (`src/ChainMail.App/Services/Updates/ReleaseKey.cs`). The key is managed with the release tool in `tools/ChainMail.ReleaseTool`:
 
 ```powershell
-dotnet run --project tools/ChainMail.ReleaseTool -- keygen          # once: creates the key
-dotnet run --project tools/ChainMail.ReleaseTool -- backup key.pem  # copy of the key for safekeeping
+dotnet run --project tools/ChainMail.ReleaseTool -- keygen          # creates the key (once)
+dotnet run --project tools/ChainMail.ReleaseTool -- backup key.pem  # copies it for safekeeping
 ```
 
-The key is stored in `%AppData%\ChainMail-release`, encrypted with a passphrase that the tool asks for every time it signs, so other programs on the PC can't use it. It's never in the repository. Losing the key or its passphrase means installed copies can't accept updates anymore, so keep the backup somewhere other than this PC. (A key made by the first version of the tool is in `release-key.dpapi`; `migrate` moves it to the passphrase format.)
+The key is stored in `%AppData%\ChainMail-release`, encrypted with a passphrase that the tool requests each time it signs, and is never part of the repository. Installed copies accept only updates signed with this key, so its loss would prevent them from being updated. Keys created by the first version of the tool use the older `release-key.dpapi` format and can be converted with the `migrate` command.
 
-To release: raise `<Version>` in `Directory.Build.props`, run `.\publish.ps1 -Sign`, then attach `ChainMail.exe`, `release.json` and `release.json.sig` from `dist\release` to a GitHub release tagged `v<version>`. Raise `ProtocolInfo.Version` in `src/ChainMail.Core/Protocol/ProtocolInfo.cs` when the wire format changes, and `MinCompatible` only for a breaking change.
+To publish a release, the version number in `Directory.Build.props` is raised and `.\publish.ps1 -Sign` is run. The three files it places in `dist\release` (`ChainMail.exe`, `release.json` and `release.json.sig`) are then attached to a GitHub release tagged `v<version>`. The protocol version in `src/ChainMail.Core/Protocol/ProtocolInfo.cs` is raised whenever the wire format changes, and its minimum compatible version only for changes that break compatibility.
 
-### Layout
+### Source layout
 
-| Project | What's in it |
+| Project | Contents |
 | --- | --- |
-| `src/ChainMail.Core` | Mesh, handshake and crypto, NAT traversal, Wintun adapter, config |
-| `src/ChainMail.App` | Avalonia desktop app |
-| `src/ChainMail.Cli` | Console version for testing: `chainmail-cli --data <folder> [--tunnel]` |
-| `tools/ChainMail.ReleaseTool` | Release signing key and release signing |
-| `tests/ChainMail.Tests` | Unit tests and loopback integration tests |
+| `src/ChainMail.Core` | Mesh networking, handshake and cryptography, NAT traversal, virtual adapter, configuration |
+| `src/ChainMail.App` | Desktop application |
+| `src/ChainMail.Cli` | Command-line version used for testing: `chainmail-cli --data <folder> [--tunnel]` |
+| `tools/ChainMail.ReleaseTool` | Release signing |
+| `tests/ChainMail.Tests` | Unit and integration tests |
 
-## Third-party
+## Third-party components
 
-[Wintun](https://www.wintun.net/) by WireGuard LLC provides the virtual adapter. It is shipped unmodified inside the exe; see `native/wintun/LICENSE.txt`.
+The virtual network adapter is provided by [Wintun](https://www.wintun.net/), developed by WireGuard LLC. It is distributed unmodified inside the executable under its own license; see `native/wintun/LICENSE.txt`.
