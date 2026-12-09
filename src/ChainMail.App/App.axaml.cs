@@ -18,6 +18,7 @@ public partial class App : Application
     private MainWindow? _window;
     private TrayIconController? _tray;
     private UpdatesViewModel? _updates;
+    private PingFirewallRule? _pingRule;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -92,6 +93,7 @@ public partial class App : Application
 
             InstanceActivation.Listen(() => Dispatcher.UIThread.Post(ShowWindow));
             UpdatesViewModel.OnStartedSuccessfully();
+            _pingRule = new PingFirewallRule(_host);
             AppInstall.RefreshInBackground();
             if (preferences.Enabled)
             {
@@ -101,6 +103,7 @@ public partial class App : Application
             desktop.Exit += (_, _) =>
             {
                 InstanceActivation.Stop();
+                _pingRule?.Dispose();
                 _tray?.Dispose();
                 _updates.Dispose();
                 _viewModel.Dispose();

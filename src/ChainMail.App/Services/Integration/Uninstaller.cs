@@ -33,6 +33,7 @@ internal static partial class Uninstaller
                 File.Delete(StartMenuShortcut.ShortcutPath);
             }
         });
+        Try(problems, "the firewall rule for ping", PingFirewallRule.Remove);
         Try(problems, "extracted helper files", () => DeleteDirectory(AppPaths.NativeBaseDirectory));
         if (deleteData)
         {
