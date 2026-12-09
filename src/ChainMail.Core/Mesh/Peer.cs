@@ -187,8 +187,23 @@ internal sealed class Peer
     /// <summary>The peer's ChainMail version ("0.2.0"), or null until known.</summary>
     public string? AppVersion { get; set; }
 
-    /// <summary>When a peer that still hasn't said Hello is taken to be a 0.1 node.</summary>
+    /// <summary>When a peer that still hasn't said Hello on this session is taken to be a 0.1 node (0 = not waiting).</summary>
     public long HelloDeadline { get; set; }
+
+    /// <summary>The session the version exchange below belongs to.</summary>
+    public Session? HelloSession { get; set; }
+
+    /// <summary>The peer's Hello arrived on the current session.</summary>
+    public bool HelloReceived { get; set; }
+
+    /// <summary>The peer confirmed it has our Hello for the current session.</summary>
+    public bool PeerHasOurHello { get; set; }
+
+    /// <summary>Hellos still to resend (one per Ping) until the peer confirms; 0.1 peers never do.</summary>
+    public int HelloResendsLeft { get; set; }
+
+    /// <summary>The "can't work together" warning was logged for this connection.</summary>
+    public bool VersionWarned { get; set; }
 
     public long ConnectedAt { get; set; }
     public long DisconnectedAt { get; set; }

@@ -76,27 +76,58 @@ internal static class ControlMessages
         return r.Ok && r.Remaining == 0 && psk.Length == PskSize;
     }
 
-    public const int MaxAppVersionBytes = 24;
+    /// <summary>App versions longer than this are cut off for display; the wire allows up to 255 bytes.</summary>
+    public const int MaxAppVersionChars = 24;
 
-    /// <summary>Sent on every new connection: our protocol range and app version (see <see cref="ProtocolInfo"/>).</summary>
-    public static int WriteHello(Span<byte> destination)
+    private const byte HelloFlagHaveYours = 0x01;
+
+    /// <summary>
+    /// Sent on every new session: our protocol range and app version (see <see cref="ProtocolInfo"/>).
+    /// <paramref name="haveYours"/> tells the peer its own Hello arrived, so it can stop resending.
+    /// Layout: u16 version, u16 oldest compatible, text app version, u8 flags. Later versions may append fields.
+    /// </summary>
+    public static int WriteHello(Span<byte> destination, bool haveYours)
     {
         var w = new SpanWriter(destination);
         w.U8((byte)MessageKind.Hello);
         w.U16(ProtocolInfo.Version);
         w.U16(ProtocolInfo.MinCompatible);
-        w.Text(ProtocolInfo.AppVersion, MaxAppVersionBytes);
+        w.Text(ProtocolInfo.AppVersion, MaxAppVersionChars);
+        w.U8(haveYours ? HelloFlagHaveYours : (byte)0);
         return w.Position;
     }
 
-    /// <summary>Later versions may append fields, so trailing bytes are allowed.</summary>
-    public static bool TryReadHello(ReadOnlySpan<byte> body, out ushort version, out ushort minCompatible, out string appVersion)
+    /// <summary>Trailing bytes (fields added by later versions) are allowed.</summary>
+    public static bool TryReadHello(ReadOnlySpan<byte> body, out ushort version, out ushort minCompatible, out string appVersion, out bool hasOurs)
     {
         var r = new SpanReader(body);
         version = r.U16();
         minCompatible = r.U16();
-        appVersion = r.Text(MaxAppVersionBytes);
+        appVersion = CleanVersionText(r.Text(255));
+        byte flags = r.Ok && r.Remaining > 0 ? r.U8() : (byte)0;
+        hasOurs = (flags & HelloFlagHaveYours) != 0;
         return r.Ok && version > 0;
+    }
+
+    /// <summary>Keeps only characters a version can contain ("0.2.0", "1.0.0-beta+3"), so a peer can't put text in the UI.</summary>
+    private static string CleanVersionText(string text)
+    {
+        Span<char> kept = stackalloc char[MaxAppVersionChars];
+        int count = 0;
+        foreach (char c in text)
+        {
+            if (count == kept.Length)
+            {
+                break;
+            }
+
+            if (char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '+')
+            {
+                kept[count++] = c;
+            }
+        }
+
+        return new string(kept[..count]);
     }
 
     public static int WriteKindOnly(Span<byte> destination, MessageKind kind)

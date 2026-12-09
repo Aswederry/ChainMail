@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using ChainMail.Core.Buffers;
-using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Net;
 using ChainMail.Core.Protocol;
 
@@ -25,6 +24,20 @@ internal sealed class ConnectionManager(MeshContext ctx)
             peer.Install(session, ctx.Sessions, now);
         }
 
+        // Every new session, rekeys included: the peer may have restarted (an update, say) without
+        // ever looking disconnected, and then it knows nothing about us. (A responder's session is
+        // already current here, promoted from pending, so this can't key off Install.)
+        if (!ReferenceEquals(peer.HelloSession, session))
+        {
+            peer.HelloSession = session;
+            if (!wasAlive)
+            {
+                peer.VersionWarned = false;
+            }
+
+            StartHelloExchange(peer, now);
+        }
+
         peer.MarkReceive(now, 0);
         peer.HandshakeAttempts = 0;
         peer.NextPingAt = now + T.PingIntervalMs;
@@ -34,7 +47,6 @@ internal sealed class ConnectionManager(MeshContext ctx)
         }
 
         peer.ConnectedAt = now;
-        SendHello(peer, now);
         string network = peer.Network.IsJoining ? "" : $"{peer.Network.Name}: ";
         ctx.Log.Info($"{network}connected to {peer.DisplayName} ({origin}).");
         if (peer.WelcomePending is null)
@@ -45,43 +57,70 @@ internal sealed class ConnectionManager(MeshContext ctx)
         ctx.Paths.OnPeerConnected(peer, now);
     }
 
+    private const int HelloResends = 5;
+
     /// <summary>Test hook: behave like ChainMail 0.1, which never sends Hello.</summary>
     internal bool SuppressHelloForTests { get; set; }
 
-    /// <summary>Tells a newly connected peer which versions we speak. Call under the lock.</summary>
-    private void SendHello(Peer peer, long now)
+    /// <summary>Test hook: drop this many outgoing Hellos, as a lossy path would.</summary>
+    internal int DropHellosForTests { get; set; }
+
+    /// <summary>Begins the version exchange for a new session. Call under the lock.</summary>
+    private void StartHelloExchange(Peer peer, long now)
+    {
+        peer.HelloReceived = false;
+        peer.PeerHasOurHello = false;
+        peer.HelloResendsLeft = HelloResends;
+        peer.HelloDeadline = now + T.HelloTimeoutMs;
+        SendHello(peer);
+    }
+
+    /// <summary>Tells the peer which versions we speak. Call under the lock.</summary>
+    private void SendHello(Peer peer)
     {
         if (SuppressHelloForTests)
         {
             return;
         }
 
-        Span<byte> buffer = Scratch.Build;
-        int length = ControlMessages.WriteHello(buffer);
-        ctx.Sender.Send(peer, buffer[..length]);
-        if (peer.ProtocolVersion == 0)
+        if (DropHellosForTests > 0)
         {
-            peer.HelloDeadline = now + T.HelloTimeoutMs;
+            DropHellosForTests--;
+            return;
         }
+
+        Span<byte> buffer = Scratch.Build;
+        int length = ControlMessages.WriteHello(buffer, haveYours: peer.HelloReceived);
+        ctx.Sender.Send(peer, buffer[..length]);
     }
 
-    /// <summary>Records a peer's Hello. Call under the lock.</summary>
+    /// <summary>Records a peer's Hello, and answers it if the peer doesn't have ours yet. Call under the lock.</summary>
     public void OnHello(Peer peer, ReadOnlySpan<byte> body)
     {
-        if (!ControlMessages.TryReadHello(body, out ushort version, out ushort minCompatible, out string appVersion))
+        if (!ControlMessages.TryReadHello(body, out ushort version, out ushort minCompatible, out string appVersion, out bool hasOurs))
         {
             return;
         }
 
-        string cleaned = Log.SanitizeText(appVersion).Trim();
-        bool changed = peer.ProtocolVersion != version || peer.AppVersion != cleaned;
         peer.ProtocolVersion = version;
         peer.ProtocolMinCompatible = minCompatible;
-        peer.AppVersion = cleaned.Length > 0 ? cleaned : null;
+        peer.AppVersion = appVersion.Length > 0 ? appVersion : null;
+        peer.HelloReceived = true;
         peer.HelloDeadline = 0;
-        if (changed && ProtocolInfo.Compare(version, minCompatible) is VersionMatch.PeerTooOld or VersionMatch.SelfTooOld)
+        if (hasOurs)
         {
-            ctx.Log.Warn($"{peer.Network.Name}: {peer.DisplayName} runs ChainMail {peer.AppVersion ?? "?"}, which can't work with your {ProtocolInfo.AppVersion}.");
+            peer.PeerHasOurHello = true;
+        }
+        else
+        {
+            // Our reply carries "have yours", so it is never answered in turn.
+            SendHello(peer);
+        }
+
+        if (!peer.VersionWarned && ProtocolInfo.Compare(version, minCompatible) is VersionMatch.PeerTooOld or VersionMatch.SelfTooOld)
+        {
+            peer.VersionWarned = true;
+            ctx.Log.Warn($"{peer.Network.Name}: {peer.DisplayName} runs ChainMail {peer.AppVersion ?? "(unknown version)"}, which can't work with your {ProtocolInfo.AppVersion}.");
         }
     }
 
@@ -148,11 +187,17 @@ internal sealed class ConnectionManager(MeshContext ctx)
         if (now >= peer.NextPingAt)
         {
             SendPing(peer, now);
+            if (!peer.PeerHasOurHello && peer.HelloResendsLeft > 0)
+            {
+                // UDP: the first Hello may have been lost.
+                peer.HelloResendsLeft--;
+                SendHello(peer);
+            }
         }
 
-        if (peer.ProtocolVersion == 0 && peer.HelloDeadline != 0 && now >= peer.HelloDeadline)
+        if (!peer.HelloReceived && peer.HelloDeadline != 0 && now >= peer.HelloDeadline)
         {
-            // ChainMail 0.1 predates Hello.
+            // ChainMail 0.1 predates Hello. A late Hello still corrects this.
             peer.ProtocolVersion = ProtocolInfo.Legacy;
             peer.ProtocolMinCompatible = ProtocolInfo.Legacy;
             peer.AppVersion = ProtocolInfo.LegacyAppVersion;

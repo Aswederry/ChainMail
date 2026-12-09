@@ -74,12 +74,14 @@ public sealed partial class MemberViewModel(NodeId id) : ObservableObject
         StatusText = member.AppVersion is { } version && member.Status is PeerStatus.Direct or PeerStatus.Relayed
             ? $"{status} · v{version}"
             : status;
-        (VersionNote, VersionNoteIsProblem) = member.VersionMatch switch
+        string theirs = member.AppVersion is { } known ? $"v{known}" : "an unknown version";
+        bool online = member.Status is PeerStatus.Direct or PeerStatus.Relayed;
+        (VersionNote, VersionNoteIsProblem) = (online ? member.VersionMatch : VersionMatch.Unknown) switch
         {
-            VersionMatch.PeerOlder => ($"Older ChainMail (v{member.AppVersion}). Newer features won't work with them until they update.", false),
-            VersionMatch.PeerNewer => ($"Has a newer ChainMail (v{member.AppVersion}). Check for updates in Settings.", false),
-            VersionMatch.PeerTooOld => ($"Their ChainMail (v{member.AppVersion}) is too old to connect. They need to update.", true),
-            VersionMatch.SelfTooOld => ($"Your ChainMail is too old to work with theirs (v{member.AppVersion}). Update in Settings.", true),
+            VersionMatch.PeerOlder => ($"Older ChainMail ({theirs}). Newer features won't work with them until they update.", false),
+            VersionMatch.PeerNewer => ($"Has a newer ChainMail ({theirs}). Check for updates in Settings.", false),
+            VersionMatch.PeerTooOld => ($"Their ChainMail ({theirs}) is too old to connect. They need to update.", true),
+            VersionMatch.SelfTooOld => ($"Your ChainMail is too old to work with theirs ({theirs}). Update in Settings.", true),
             _ => ((string?)null, false),
         };
 

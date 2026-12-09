@@ -34,6 +34,37 @@ public class VersionTests
         Assert.Equal(ProtocolInfo.LegacyAppVersion, alex.Member(net, sam)!.AppVersion);
     }
 
+    [Fact]
+    public async Task LostHello_IsResent()
+    {
+        using var alex = new TestNode("Alex");
+        using var sam = new TestNode("Sam");
+        alex.Node.Context.Connections.DropHellosForTests = 2;
+        NetworkId net = alex.Node.CreateNetwork("LAN party");
+        await TestMesh.InviteAsync(alex, net, sam);
+
+        await TestMesh.WaitUntil(() => sam.Member(net, alex) is { VersionMatch: VersionMatch.Same }, "Alex's Hello resent");
+        await Task.Delay(3000); // past the 0.1 deadline
+        Assert.Equal(VersionMatch.Same, sam.Member(net, alex)!.VersionMatch);
+    }
+
+    [Fact]
+    public async Task PeerRestartingWithinTimeout_StillLearnsOurVersion()
+    {
+        using var alex = new TestNode("Alex");
+        var sam = new TestNode("Sam");
+        NetworkId net = alex.Node.CreateNetwork("LAN party");
+        await TestMesh.InviteAsync(alex, net, sam);
+        await TestMesh.WaitUntil(() => alex.Member(net, sam) is { VersionMatch: VersionMatch.Same }, "versions exchanged");
+
+        // Sam restarts (say, to install an update) before Alex notices the old session is gone.
+        sam.Dispose();
+        using var restarted = new TestNode("Sam", sam.Store);
+        await TestMesh.WaitUntil(() => restarted.Member(net, alex) is { VersionMatch: VersionMatch.Same }, "Alex's version after restart");
+        await Task.Delay(3000); // past the 0.1 deadline
+        Assert.Equal(VersionMatch.Same, restarted.Member(net, alex)!.VersionMatch);
+    }
+
     [Theory]
     [InlineData(0, 0, VersionMatch.Unknown)]
     [InlineData(ProtocolInfo.Version, ProtocolInfo.MinCompatible, VersionMatch.Same)]
