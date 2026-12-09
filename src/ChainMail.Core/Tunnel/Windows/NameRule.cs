@@ -7,7 +7,7 @@ namespace ChainMail.Core.Tunnel.Windows;
 /// A Name Resolution Policy Table rule sending names under .chainmail to our name server, and only
 /// those: other lookups are untouched. It's the same entry Add-DnsClientNrptRule makes.
 /// </summary>
-internal static partial class NameRule
+public static partial class NameRule
 {
     private const string PolicyKey = @"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig";
 
@@ -41,7 +41,10 @@ internal static partial class NameRule
     /// <summary>Sends .chainmail lookups to <paramref name="server"/>. Needs administrator rights.</summary>
     public static void Install(string suffix, string server)
     {
-        using (RegistryKey key = Registry.LocalMachine.CreateSubKey($@"{PolicyKey}\{RuleKey}", writable: true))
+        // Volatile: Windows forgets the rule at restart, so a crash can't leave it in place for long.
+        using RegistryKey parent = Registry.LocalMachine.CreateSubKey(PolicyKey, writable: true);
+        parent.DeleteSubKey(RuleKey, throwOnMissingSubKey: false); // one saved by an earlier version
+        using (RegistryKey key = parent.CreateSubKey(RuleKey, writable: true, RegistryOptions.Volatile))
         {
             key.SetValue("Version", 2, RegistryValueKind.DWord);
             key.SetValue("Name", new[] { "." + suffix }, RegistryValueKind.MultiString);

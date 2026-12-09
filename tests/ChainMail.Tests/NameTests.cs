@@ -125,9 +125,16 @@ public class NameTests
         await TestMesh.WaitUntil(() => alex.Member(net, sam) is { DnsName: "sam.chainmail" }, "Sam has a name");
 
         using var client = new UdpClient(AddressFamily.InterNetwork);
+        await client.SendAsync(new byte[1500], alex.Node.NameServerEndpoint!); // too long for an old-style DNS buffer
+        await client.SendAsync(new byte[] { 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 70, 1, 2 }, alex.Node.NameServerEndpoint!); // a broken question
         byte[] q = Query("sam.chainmail");
         await client.SendAsync(q, alex.Node.NameServerEndpoint!);
-        UdpReceiveResult result = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        UdpReceiveResult result;
+        do
+        {
+            result = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        while (result.Buffer[0] != 0x12 || result.Buffer[1] != 0x34); // the broken question gets its own answer first
         (int rcode, uint? address) = Parse(result.Buffer, q.Length - 12);
         Assert.Equal(0, rcode);
         Assert.Equal(sam.Network(net).MyIp, IPv4.Format(address!.Value));

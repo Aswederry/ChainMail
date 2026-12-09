@@ -21,6 +21,7 @@ public sealed class NameServer : IDisposable
     private const ushort TypeAny = 255;
     private const ushort ClassIn = 1;
     private const uint TtlSeconds = 10;
+    private const int SioUdpConnReset = -1744830452;
 
     private readonly Socket _socket;
     private readonly Func<string, uint?> _resolve;
@@ -43,9 +44,15 @@ public sealed class NameServer : IDisposable
     /// <param name="resolve">Name to IPv4 address (host order), or null if there is no such member.</param>
     public static NameServer Start(IPEndPoint endpoint, Func<string, uint?> resolve, NodeLog log)
     {
+        if (!IPAddress.IsLoopback(endpoint.Address))
+        {
+            throw new ArgumentException("The name server answers on loopback only.", nameof(endpoint));
+        }
+
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { ExclusiveAddressUse = true };
         try
         {
+            socket.IOControl(SioUdpConnReset, [0, 0, 0, 0], null); // an unreachable client mustn't break receiving
             socket.Bind(endpoint);
             return new NameServer(socket, resolve, log);
         }
@@ -65,7 +72,7 @@ public sealed class NameServer : IDisposable
 
     private void Run()
     {
-        byte[] request = new byte[512];
+        byte[] request = new byte[4096]; // EDNS queries can be longer than 512 bytes
         byte[] response = new byte[512];
         EndPoint from = new IPEndPoint(IPAddress.Any, 0);
         while (!_stopping)
@@ -75,14 +82,16 @@ public sealed class NameServer : IDisposable
             {
                 length = _socket.ReceiveFrom(request, ref from);
             }
-            catch (SocketException ex) when (!_stopping && ex.SocketErrorCode == SocketError.ConnectionReset)
-            {
-                continue; // a reply to a client that's gone
-            }
             catch (SocketException ex) when (!_stopping)
             {
-                _log.Warn(Loc.F(CoreStrings.Names_QueryFailed, ex.Message));
-                return;
+                // An oversized or odd packet, or a client that's gone: skip it and keep answering.
+                if (ex.SocketErrorCode is not (SocketError.ConnectionReset or SocketError.MessageSize))
+                {
+                    _log.Debug(Loc.F(CoreStrings.Names_QueryFailed, ex.Message));
+                    Thread.Sleep(50); // no busy loop if the error persists
+                }
+
+                continue;
             }
             catch (Exception) when (_stopping)
             {
@@ -177,7 +186,10 @@ public sealed class NameServer : IDisposable
         BinaryPrimitives.WriteUInt16BigEndian(reply[4..], (ushort)(name is null ? 0 : 1));
         BinaryPrimitives.WriteUInt16BigEndian(reply[6..], (ushort)(answers ? 1 : 0));
         BinaryPrimitives.WriteUInt32BigEndian(reply[8..], 0); // authority and additional
-        query[HeaderSize..end].CopyTo(reply[HeaderSize..]);
+        if (name is not null)
+        {
+            query[HeaderSize..end].CopyTo(reply[HeaderSize..]);
+        }
         int position = HeaderSize + questionLength;
         if (answers)
         {

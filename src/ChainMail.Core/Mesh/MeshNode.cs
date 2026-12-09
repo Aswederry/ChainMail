@@ -315,6 +315,12 @@ public sealed class MeshNode : IDisposable
         catch (System.Net.Sockets.SocketException ex)
         {
             _ctx.Log.Warn(Loc.F(CoreStrings.Names_PortTaken, endpoint, ex.Message));
+            if (_installNameRule)
+            {
+                // Don't leave Windows sending .chainmail lookups to whatever holds the port.
+                Tunnel.Windows.NameRule.Remove();
+            }
+
             return;
         }
 
