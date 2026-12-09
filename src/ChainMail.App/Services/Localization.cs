@@ -32,8 +32,12 @@ internal static class Localization
         }
     }
 
-    /// <summary>"System default", English, then every language with a translation, by name.</summary>
-    public static IReadOnlyList<LanguageOption> Available()
+    private static IReadOnlyList<LanguageOption>? s_available;
+
+    /// <summary>"System default", English, then every language with a translation, by name. Scanning takes ~0.1 s, so it's done once.</summary>
+    public static IReadOnlyList<LanguageOption> Available() => s_available ??= FindAvailable();
+
+    private static IReadOnlyList<LanguageOption> FindAvailable()
     {
         var translated = new List<LanguageOption>();
         foreach (CultureInfo culture in CultureInfo.GetCultures(CultureTypes.AllCultures))
