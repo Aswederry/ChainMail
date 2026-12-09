@@ -9,6 +9,7 @@
 | **User interface** | Avalonia |
 | **Operating system** | Windows 10 and Windows 11 (64-bit) |
 | **Type** | Mesh virtual private network |
+| **License** | MIT |
 | **Releases** | [GitHub Releases](https://github.com/Aswederry/ChainMail/releases) |
 
 ## Overview
@@ -126,6 +127,10 @@ To publish a release, the version number in `Directory.Build.props` is raised an
 | `src/ChainMail.Cli` | Command-line version used for testing: `chainmail-cli --data <folder> [--tunnel]` |
 | `tools/ChainMail.ReleaseTool` | Release signing |
 | `tests/ChainMail.Tests` | Unit and integration tests |
+
+## License
+
+ChainMail is free and open-source software released under the [MIT License](LICENSE).
 
 ## Third-party components
 
