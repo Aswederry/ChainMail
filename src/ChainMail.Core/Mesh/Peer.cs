@@ -179,6 +179,17 @@ internal sealed class Peer
     public long BytesOut => Interlocked.Read(ref _bytesOut);
     public int RttMs { get; set; } = -1;
 
+    /// <summary>The peer's protocol version from its Hello; 0 until known (see <see cref="ProtocolInfo"/>).</summary>
+    public ushort ProtocolVersion { get; set; }
+
+    public ushort ProtocolMinCompatible { get; set; }
+
+    /// <summary>The peer's ChainMail version ("0.2.0"), or null until known.</summary>
+    public string? AppVersion { get; set; }
+
+    /// <summary>When a peer that still hasn't said Hello is taken to be a 0.1 node.</summary>
+    public long HelloDeadline { get; set; }
+
     public long ConnectedAt { get; set; }
     public long DisconnectedAt { get; set; }
     public long NextHandshakeAt { get; set; }

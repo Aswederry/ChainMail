@@ -74,6 +74,9 @@ internal sealed class ControlMessageHandler(MeshContext ctx)
                     }
 
                     break;
+                case MessageKind.Hello:
+                    ctx.Connections.OnHello(peer, body);
+                    break;
                 case MessageKind.CallMeMaybe:
                     if (!peer.Network.IsJoining)
                     {

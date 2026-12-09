@@ -29,6 +29,7 @@ internal sealed class TestNode : IDisposable
         WelcomeRetryMs = 300,
         SaveDebounceMs = 100,
         JoinRetryMs = 300,
+        HelloTimeoutMs = 1000,
     };
 
     public TestNode(string name, IConfigStore? store = null)

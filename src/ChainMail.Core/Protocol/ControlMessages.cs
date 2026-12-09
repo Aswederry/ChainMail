@@ -76,6 +76,29 @@ internal static class ControlMessages
         return r.Ok && r.Remaining == 0 && psk.Length == PskSize;
     }
 
+    public const int MaxAppVersionBytes = 24;
+
+    /// <summary>Sent on every new connection: our protocol range and app version (see <see cref="ProtocolInfo"/>).</summary>
+    public static int WriteHello(Span<byte> destination)
+    {
+        var w = new SpanWriter(destination);
+        w.U8((byte)MessageKind.Hello);
+        w.U16(ProtocolInfo.Version);
+        w.U16(ProtocolInfo.MinCompatible);
+        w.Text(ProtocolInfo.AppVersion, MaxAppVersionBytes);
+        return w.Position;
+    }
+
+    /// <summary>Later versions may append fields, so trailing bytes are allowed.</summary>
+    public static bool TryReadHello(ReadOnlySpan<byte> body, out ushort version, out ushort minCompatible, out string appVersion)
+    {
+        var r = new SpanReader(body);
+        version = r.U16();
+        minCompatible = r.U16();
+        appVersion = r.Text(MaxAppVersionBytes);
+        return r.Ok && version > 0;
+    }
+
     public static int WriteKindOnly(Span<byte> destination, MessageKind kind)
     {
         if (destination.Length < 1)

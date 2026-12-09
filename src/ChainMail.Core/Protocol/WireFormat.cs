@@ -41,4 +41,5 @@ internal enum MessageKind : byte
     ProbeAck = 0x09,
     RelayForward = 0x0A,
     RelayDeliver = 0x0B,
+    Hello = 0x0C,
 }

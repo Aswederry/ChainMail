@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using ChainMail.Core.Buffers;
+using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Net;
 using ChainMail.Core.Protocol;
 
@@ -33,6 +34,7 @@ internal sealed class ConnectionManager(MeshContext ctx)
         }
 
         peer.ConnectedAt = now;
+        SendHello(peer, now);
         string network = peer.Network.IsJoining ? "" : $"{peer.Network.Name}: ";
         ctx.Log.Info($"{network}connected to {peer.DisplayName} ({origin}).");
         if (peer.WelcomePending is null)
@@ -41,6 +43,46 @@ internal sealed class ConnectionManager(MeshContext ctx)
         }
 
         ctx.Paths.OnPeerConnected(peer, now);
+    }
+
+    /// <summary>Test hook: behave like ChainMail 0.1, which never sends Hello.</summary>
+    internal bool SuppressHelloForTests { get; set; }
+
+    /// <summary>Tells a newly connected peer which versions we speak. Call under the lock.</summary>
+    private void SendHello(Peer peer, long now)
+    {
+        if (SuppressHelloForTests)
+        {
+            return;
+        }
+
+        Span<byte> buffer = Scratch.Build;
+        int length = ControlMessages.WriteHello(buffer);
+        ctx.Sender.Send(peer, buffer[..length]);
+        if (peer.ProtocolVersion == 0)
+        {
+            peer.HelloDeadline = now + T.HelloTimeoutMs;
+        }
+    }
+
+    /// <summary>Records a peer's Hello. Call under the lock.</summary>
+    public void OnHello(Peer peer, ReadOnlySpan<byte> body)
+    {
+        if (!ControlMessages.TryReadHello(body, out ushort version, out ushort minCompatible, out string appVersion))
+        {
+            return;
+        }
+
+        string cleaned = Log.SanitizeText(appVersion).Trim();
+        bool changed = peer.ProtocolVersion != version || peer.AppVersion != cleaned;
+        peer.ProtocolVersion = version;
+        peer.ProtocolMinCompatible = minCompatible;
+        peer.AppVersion = cleaned.Length > 0 ? cleaned : null;
+        peer.HelloDeadline = 0;
+        if (changed && ProtocolInfo.Compare(version, minCompatible) is VersionMatch.PeerTooOld or VersionMatch.SelfTooOld)
+        {
+            ctx.Log.Warn($"{peer.Network.Name}: {peer.DisplayName} runs ChainMail {peer.AppVersion ?? "?"}, which can't work with your {ProtocolInfo.AppVersion}.");
+        }
     }
 
     /// <summary>Sends an authenticated Ping carrying an unpredictable 64-bit token for Pong correlation. Call under the lock.</summary>
@@ -106,6 +148,15 @@ internal sealed class ConnectionManager(MeshContext ctx)
         if (now >= peer.NextPingAt)
         {
             SendPing(peer, now);
+        }
+
+        if (peer.ProtocolVersion == 0 && peer.HelloDeadline != 0 && now >= peer.HelloDeadline)
+        {
+            // ChainMail 0.1 predates Hello.
+            peer.ProtocolVersion = ProtocolInfo.Legacy;
+            peer.ProtocolMinCompatible = ProtocolInfo.Legacy;
+            peer.AppVersion = ProtocolInfo.LegacyAppVersion;
+            peer.HelloDeadline = 0;
         }
 
         // Rekey: initiator starts at RekeyAfterMs (or RekeyAfterMessages); responder falls back before RejectAfterMs.

@@ -478,7 +478,9 @@ public sealed class MeshNode : IDisposable
             path,
             publicEndpoint,
             peer.BytesIn,
-            peer.BytesOut);
+            peer.BytesOut,
+            peer.AppVersion,
+            ProtocolInfo.Compare(peer.ProtocolVersion, peer.ProtocolMinCompatible));
     }
 
     private void MaintenanceLoop()

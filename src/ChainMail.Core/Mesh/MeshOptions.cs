@@ -11,6 +11,9 @@ public sealed class MeshTimings
 {
     public int TickMs { get; init; } = 250;
     public int PingIntervalMs { get; init; } = 10_000;
+
+    /// <summary>A connected peer that sends no Hello this long is a ChainMail 0.1 node.</summary>
+    public int HelloTimeoutMs { get; init; } = 10_000;
     public int SessionTimeoutMs { get; init; } = 35_000;
     public int DirectPathTimeoutMs { get; init; } = 25_000;
     public int HandshakeRetryFastMs { get; init; } = 2_000;

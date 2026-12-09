@@ -52,6 +52,13 @@
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
 
+  <Style Selector="TextBlock.versionnote">
+    <Setter Property="Foreground" Value="#F2C94C" />
+  </Style>
+  <Style Selector="TextBlock.versionnote.problem">
+    <Setter Property="Foreground" Value="{StaticResource CmErrorBrush}" />
+  </Style>
+
   <Style Selector="TextBox.code">
     <Setter Property="FontFamily" Value="{StaticResource CmMonoFont}" />
     <Setter Property="FontSize" Value="12" />

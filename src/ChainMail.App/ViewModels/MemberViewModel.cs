@@ -1,6 +1,7 @@
 using Avalonia.Media;
 using ChainMail.Core.Mesh;
 using ChainMail.Core.Model;
+using ChainMail.Core.Protocol;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace ChainMail.App.ViewModels;
@@ -36,6 +37,13 @@ public sealed partial class MemberViewModel(NodeId id) : ObservableObject
     private string _latencyText = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasVersionNote))]
+    private string? _versionNote;
+
+    [ObservableProperty]
+    private bool _versionNoteIsProblem;
+
+    [ObservableProperty]
     private string _trafficText = "";
 
     private bool _hasLatency;
@@ -48,18 +56,31 @@ public sealed partial class MemberViewModel(NodeId id) : ObservableObject
 
     public bool HasPublicEndpoint => PublicEndpoint is not null;
 
+    public bool HasVersionNote => VersionNote is not null;
+
     public void Update(MemberSnapshot member)
     {
         Name = member.Name;
         VirtualIp = member.VirtualIp;
         PublicEndpoint = member.PublicEndpoint;
         PathText = member.PublicEndpoint is not null ? "Direct" : member.PathDescription;
-        (StatusText, StatusBrush) = member.Status switch
+        (string status, StatusBrush) = member.Status switch
         {
             PeerStatus.Direct => ("Online", DirectBrush),
             PeerStatus.Relayed => ("Online (relayed)", RelayedBrush),
             PeerStatus.Connecting => ("Connecting", ConnectingBrush),
             _ => ("Offline", OfflineBrush),
+        };
+        StatusText = member.AppVersion is { } version && member.Status is PeerStatus.Direct or PeerStatus.Relayed
+            ? $"{status} · v{version}"
+            : status;
+        (VersionNote, VersionNoteIsProblem) = member.VersionMatch switch
+        {
+            VersionMatch.PeerOlder => ($"Older ChainMail (v{member.AppVersion}). Newer features won't work with them until they update.", false),
+            VersionMatch.PeerNewer => ($"Has a newer ChainMail (v{member.AppVersion}). Check for updates in Settings.", false),
+            VersionMatch.PeerTooOld => ($"Their ChainMail (v{member.AppVersion}) is too old to connect. They need to update.", true),
+            VersionMatch.SelfTooOld => ($"Your ChainMail is too old to work with theirs (v{member.AppVersion}). Update in Settings.", true),
+            _ => ((string?)null, false),
         };
 
         if (!_hasLatency || _lastRttMs != member.RttMs)

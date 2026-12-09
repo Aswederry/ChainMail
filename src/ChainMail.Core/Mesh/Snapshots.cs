@@ -1,4 +1,5 @@
 using ChainMail.Core.Model;
+using ChainMail.Core.Protocol;
 
 namespace ChainMail.Core.Mesh;
 
@@ -22,7 +23,9 @@ public sealed record MemberSnapshot(
     string PathDescription,
     string? PublicEndpoint,
     long BytesIn,
-    long BytesOut);
+    long BytesOut,
+    string? AppVersion = null,
+    VersionMatch VersionMatch = VersionMatch.Unknown);
 
 public sealed record NetworkSnapshot(
     NetworkId Id,
