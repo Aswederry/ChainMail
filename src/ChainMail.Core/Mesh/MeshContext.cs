@@ -14,6 +14,9 @@ internal enum TagKeyKind
     Network,
     OutgoingInvite,
     IncomingJoin,
+
+    /// <summary>An earlier network key, accepted only from members who may still use it.</summary>
+    OldNetworkKey,
 }
 
 internal readonly record struct TagKeyEntry(ulong Tag, byte[] Psk, NetworkId NetworkId, TagKeyKind Kind);
@@ -142,6 +145,10 @@ internal sealed class MeshContext
             if (!network.IsJoining && network.Psk.Length == ControlMessages.PskSize && network.PskTag != 0)
             {
                 index[network.PskTag] = new TagKeyEntry(network.PskTag, (byte[])network.Psk.Clone(), network.Id, TagKeyKind.Network);
+                foreach ((byte[] psk, ulong tag) in network.OldKeys)
+                {
+                    index.TryAdd(tag, new TagKeyEntry(tag, (byte[])psk.Clone(), network.Id, TagKeyKind.OldNetworkKey));
+                }
             }
         }
 

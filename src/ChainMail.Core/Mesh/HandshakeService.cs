@@ -51,11 +51,12 @@ internal sealed class HandshakeService(MeshContext ctx) : IDisposable
         }
     }
 
-    private sealed class PendingHandshake(HandshakeInitiator state, Peer peer, long createdAt)
+    private sealed class PendingHandshake(HandshakeInitiator state, Peer peer, long createdAt, ulong tag)
     {
         public HandshakeInitiator State { get; } = state;
         public Peer Peer { get; } = peer;
         public long CreatedAt { get; } = createdAt;
+        public ulong Tag { get; } = tag;
     }
 
     /// <summary>
@@ -86,7 +87,7 @@ internal sealed class HandshakeService(MeshContext ctx) : IDisposable
             return;
         }
 
-        _pending[index] = new PendingHandshake(state, peer, MeshContext.Now);
+        _pending[index] = new PendingHandshake(state, peer, MeshContext.Now, pskTag);
         for (int i = 0; i < endpoints.Length; i++)
         {
             IPv4Endpoint endpoint = endpoints[i];
@@ -219,6 +220,16 @@ internal sealed class HandshakeService(MeshContext ctx) : IDisposable
                         return;
                     }
                 }
+                else if (tagKey.Kind == TagKeyKind.OldNetworkKey)
+                {
+                    // An earlier key: only from a member who was there when it changed and may still need it.
+                    if (!ctx.Networks.TryGetValue(tagKey.NetworkId, out network) || network.OldKeyByTag(tag) is null ||
+                        !network.OldKeyMembers.Contains(initiator) || network.IsRemoved(initiator) ||
+                        !network.Peers.TryGetValue(initiator, out Peer? member) || member.OldKeyRefusedUntil > now)
+                    {
+                        return;
+                    }
+                }
                 else
                 {
                     invite = ctx.Invites.FindByTag(tag);
@@ -289,6 +300,7 @@ internal sealed class HandshakeService(MeshContext ctx) : IDisposable
                 var session = new Session(index, response.InitiatorIndex, peer, isInitiator: false, keys, now, pendingConfirmation: true);
                 ctx.Sessions.Add(session);
                 peer.InstallPending(session, ctx.Sessions, now);
+                peer.SessionOnOldKey = tagKey.Kind == TagKeyKind.OldNetworkKey;
 
                 if (origin.IsDirect)
                 {
@@ -373,6 +385,7 @@ internal sealed class HandshakeService(MeshContext ctx) : IDisposable
             long now = MeshContext.Now;
             var session = new Session(receiverIndex, remoteIndex, peer, isInitiator: true, keys, now);
             ctx.Sessions.Add(session);
+            peer.SessionOnOldKey = peer.Network.OldKeyByTag(pending.Tag) is not null;
             CancelFor(peer); // other attempts in flight are no longer needed
 
             if (origin.IsDirect)

@@ -19,9 +19,11 @@ internal sealed class PolicyService(MeshContext ctx)
     private readonly Dictionary<NetworkId, PendingChange> _pending = new();
     private readonly Dictionary<NodeId, long> _lastRequestAt = new();
     private readonly List<(string Network, string By)> _removals = [];
+    private readonly Dictionary<ulong, byte[]> _stashedKeys = new();
+    private readonly Dictionary<NetworkId, long> _lastKeyRequestAt = new();
 
     /// <summary>Our own latest change, made again if a competing change with the same number wins.</summary>
-    private sealed record PendingChange(ulong Version, byte[] Signature, Func<NetworkPolicy, NetworkPolicy> Change);
+    private sealed record PendingChange(ulong Version, byte[] Signature, Func<NetworkPolicy, NetworkPolicy> Change, byte[]? NewKey);
 
     /// <summary>Networks this computer was removed from since the last call: (network name, removed by).</summary>
     public List<(string Network, string By)> TakeRemovals()
@@ -48,7 +50,8 @@ internal sealed class PolicyService(MeshContext ctx)
     /// Makes a change and tells everyone. <paramref name="change"/> receives a copy of the current policy
     /// with the next version number. Throws if this computer may not make it. Call under the lock.
     /// </summary>
-    public void Change(MeshNetwork network, Func<NetworkPolicy, NetworkPolicy> change)
+    /// <param name="newKey">A new network key, when the change sets its tag (a removal).</param>
+    public void Change(MeshNetwork network, Func<NetworkPolicy, NetworkPolicy> change, byte[]? newKey = null)
     {
         NetworkPolicy current = network.Policy ?? FirstForOldNetwork(network);
         NetworkPolicy next = change(current with { Version = current.Version + 1 }).Sign(ctx.Identity, network.Id);
@@ -57,8 +60,8 @@ internal sealed class PolicyService(MeshContext ctx)
             throw new InvalidOperationException(CoreStrings.Policy_NotAllowed);
         }
 
-        _pending[network.Id] = new PendingChange(next.Version, next.Signature, change);
-        Adopt(network, next, from: null);
+        _pending[network.Id] = new PendingChange(next.Version, next.Signature, change, newKey?.ToArray());
+        Adopt(network, next, from: null, newKey);
     }
 
     public void SendTo(Peer peer)
@@ -171,7 +174,7 @@ internal sealed class PolicyService(MeshContext ctx)
         return new NetworkPolicy { Version = 0, Admins = admins, KeyTag = network.PskTag };
     }
 
-    private void Adopt(MeshNetwork network, NetworkPolicy next, Peer? from)
+    private void Adopt(MeshNetwork network, NetworkPolicy next, Peer? from, byte[]? newKey = null)
     {
         NetworkPolicy? previous = network.PolicyAt(next.Version - 1) ?? network.Policy;
         network.AddPolicy(next);
@@ -202,7 +205,151 @@ internal sealed class PolicyService(MeshContext ctx)
             ctx.Gossip.RemoveRemovedMember(network, peer, now);
         }
 
+        bool keyChanged;
+        if (newKey is not null)
+        {
+            network.ChangeKey(newKey, MembersOf(network));
+            keyChanged = true;
+        }
+        else
+        {
+            keyChanged = EnsureKey(network, next, from);
+        }
+
         ctx.TopologyChanged(tagKeysChanged: true);
+        if (keyChanged)
+        {
+            AfterKeyChange(network, now);
+        }
+    }
+
+    /// <summary>Sends the current key to a member (inside its encrypted session), if it's in good standing.</summary>
+    public void SendKey(Peer peer)
+    {
+        MeshNetwork network = peer.Network;
+        if (network.IsJoining || network.IsRemoved(peer.Id) || network.Psk.Length != ControlMessages.PskSize ||
+            network.Policy is not { } policy || policy.KeyTag != network.PskTag)
+        {
+            return;
+        }
+
+        Span<byte> buffer = Scratch.Build;
+        int length = ControlMessages.WriteKeyUpdate(buffer, network.PskTag, network.Psk);
+        ctx.Sender.Send(peer, buffer[..length]);
+        buffer[..length].Clear();
+    }
+
+    public void OnKeyRequest(Peer from, ReadOnlySpan<byte> body)
+    {
+        if (ControlMessages.TryReadKeyRequest(body, out ulong tag) && tag == from.Network.PskTag && from.Record.IsSigned)
+        {
+            SendKey(from);
+        }
+    }
+
+    public void OnKeyUpdate(Peer from, ReadOnlySpan<byte> body)
+    {
+        MeshNetwork network = from.Network;
+        if (network.IsJoining || network.IsRemoved(from.Id) ||
+            !ControlMessages.TryReadKeyUpdate(body, out ulong tag, out ReadOnlySpan<byte> psk) ||
+            MeshNetwork.ComputeTag(psk) != tag || tag == network.PskTag)
+        {
+            return;
+        }
+
+        if (network.Policy?.KeyTag != tag)
+        {
+            // The policy naming this key hasn't arrived yet.
+            if (_stashedKeys.Count >= 8)
+            {
+                ForgetStashedKeys();
+            }
+
+            _stashedKeys[tag] = psk.ToArray();
+            return;
+        }
+
+        network.ChangeKey(psk, MembersOf(network));
+        ctx.TopologyChanged(tagKeysChanged: true);
+        ctx.MarkDirty();
+        AfterKeyChange(network, MeshContext.Now);
+    }
+
+    /// <summary>Makes the key the policy names current, if we have it; otherwise asks for it. Returns whether the key changed.</summary>
+    private bool EnsureKey(MeshNetwork network, NetworkPolicy policy, Peer? from)
+    {
+        if (policy.KeyTag == 0 || policy.KeyTag == network.PskTag)
+        {
+            return false;
+        }
+
+        if (network.OldKeyByTag(policy.KeyTag) is { } earlier)
+        {
+            network.ChangeKey(earlier, MembersOf(network));
+            return true;
+        }
+
+        if (_stashedKeys.Remove(policy.KeyTag, out byte[]? stashed))
+        {
+            network.ChangeKey(stashed, MembersOf(network));
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(stashed);
+            return true;
+        }
+
+        long now = MeshContext.Now;
+        if (_lastKeyRequestAt.TryGetValue(network.Id, out long last) && now - last < RequestCooldownMs)
+        {
+            return false;
+        }
+
+        _lastKeyRequestAt[network.Id] = now;
+        Span<byte> buffer = Scratch.Build;
+        int length = ControlMessages.WriteKeyRequest(buffer, policy.KeyTag);
+        foreach (Peer peer in network.Peers.Values)
+        {
+            if ((from is null || peer == from) && peer.IsAlive(now, ctx.Timings.SessionTimeoutMs))
+            {
+                ctx.Sender.Send(peer, buffer[..length]);
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// After a key change: hand the key to everyone connected, and disconnect members whose ChainMail
+    /// can't receive it (they reconnect once updated).
+    /// </summary>
+    private void AfterKeyChange(MeshNetwork network, long now)
+    {
+        ctx.Log.Info(Loc.F(CoreStrings.Key_Changed, network.Name));
+        foreach (Peer peer in network.Peers.Values.ToList())
+        {
+            if (!peer.IsAlive(now, ctx.Timings.SessionTimeoutMs))
+            {
+                continue;
+            }
+
+            peer.SessionOnOldKey = true; // its session predates the new key
+            if (!ctx.Connections.CutOffIfKeyless(peer, now))
+            {
+                SendKey(peer);
+            }
+        }
+    }
+
+    /// <summary>Members who may reconnect with an earlier key: everyone known, minus the removed.</summary>
+    private static IEnumerable<NodeId> MembersOf(MeshNetwork network) =>
+        network.Peers.Keys.Where(id => !network.IsRemoved(id)).ToList();
+
+    private void ForgetStashedKeys()
+    {
+        foreach (byte[] key in _stashedKeys.Values)
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
+        }
+
+        _stashedKeys.Clear();
     }
 
     private void RedoLostChange(MeshNetwork network)
@@ -221,7 +368,7 @@ internal sealed class PolicyService(MeshContext ctx)
         _pending.Remove(network.Id);
         try
         {
-            Change(network, pending.Change);
+            Change(network, pending.Change, pending.NewKey);
         }
         catch (InvalidOperationException ex)
         {

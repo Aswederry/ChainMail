@@ -86,6 +86,7 @@ public sealed class FileConfigStore(string path) : IConfigStore
                 foreach (NetworkConfig network in config.Networks)
                 {
                     network.Psk = Unprotect(network.Psk);
+                    network.OldKeys = network.OldKeys.Select(Unprotect).ToList();
                 }
 
                 return config;
@@ -195,6 +196,8 @@ public sealed class FileConfigStore(string path) : IConfigStore
                 SelfVersion = network.SelfVersion,
                 Off = network.Off,
                 Policies = new List<string>(network.Policies),
+                OldKeys = network.OldKeys.Select(Protect).ToList(),
+                OldKeyMembers = new List<string>(network.OldKeyMembers),
                 Members = new List<MemberConfig>(network.Members.Count),
             };
 

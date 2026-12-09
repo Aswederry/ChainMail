@@ -55,6 +55,8 @@ internal static class ConfigMapper
                 SelfVersion = network.Self.Version,
                 Off = ctx.PausedNetworks.ContainsKey(network.Id),
                 Policies = network.PolicyHistory.Select(EncodePolicy).ToList(),
+                OldKeys = network.OldKeys.Select(k => Convert.ToBase64String(k.Psk)).ToList(),
+                OldKeyMembers = network.OldKeyMembers.Select(m => m.ToString()).ToList(),
             };
 
             foreach (Peer peer in network.Peers.Values)
@@ -154,6 +156,24 @@ internal static class ConfigMapper
                             (network.Policy is null || NetworkPolicy.MayFollow(network.Policy, policy)))
                         {
                             network.AddPolicy(policy);
+                        }
+                    }
+
+                    foreach (string oldKey in saved.OldKeys)
+                    {
+                        byte[] bytes = Convert.FromBase64String(oldKey);
+                        network.AddOldKey(bytes);
+                        CryptographicOperations.ZeroMemory(bytes);
+                    }
+
+                    foreach (string member in saved.OldKeyMembers)
+                    {
+                        try
+                        {
+                            network.OldKeyMembers.Add(NodeId.Parse(member));
+                        }
+                        catch (FormatException)
+                        {
                         }
                     }
 

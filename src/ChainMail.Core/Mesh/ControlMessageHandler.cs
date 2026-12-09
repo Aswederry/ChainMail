@@ -12,9 +12,17 @@ namespace ChainMail.Core.Mesh;
 /// </summary>
 internal sealed class ControlMessageHandler(MeshContext ctx)
 {
+    /// <summary>Tests: ignore protocol 3 messages, as ChainMail 0.3 and earlier do.</summary>
+    internal bool IgnoreProtocol3ForTests { get; set; }
+
     public void Handle(Peer peer, ReadOnlySpan<byte> payload, PacketOrigin origin, int depth)
     {
         var kind = (MessageKind)payload[0];
+        if (IgnoreProtocol3ForTests && kind >= MessageKind.Policy)
+        {
+            return;
+        }
+
         ReadOnlySpan<byte> body = payload[1..];
         switch (kind)
         {
@@ -82,6 +90,12 @@ internal sealed class ControlMessageHandler(MeshContext ctx)
                     break;
                 case MessageKind.PolicyRequest:
                     ctx.Policies.OnPolicyRequest(peer, body);
+                    break;
+                case MessageKind.KeyRequest:
+                    ctx.Policies.OnKeyRequest(peer, body);
+                    break;
+                case MessageKind.KeyUpdate:
+                    ctx.Policies.OnKeyUpdate(peer, body);
                     break;
                 case MessageKind.CallMeMaybe:
                     if (!peer.Network.IsJoining)

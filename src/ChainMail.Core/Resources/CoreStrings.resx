@@ -399,4 +399,12 @@
   <data name="Policy_NetworkOff" xml:space="preserve">
     <value>The network is switched off. It must be switched on for this change.</value>
   </data>
+  <data name="Key_PeerTooOld" xml:space="preserve">
+    <value>{0}: {1} runs a version of ChainMail that cannot receive the new network key and stays disconnected until it is updated.</value>
+    <comment>{0} is a network name, {1} a person's name.</comment>
+  </data>
+  <data name="Key_Changed" xml:space="preserve">
+    <value>{0}: the network key was changed.</value>
+    <comment>{0} is a network name.</comment>
+  </data>
 </root>

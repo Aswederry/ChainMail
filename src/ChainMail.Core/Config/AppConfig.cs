@@ -99,6 +99,22 @@ public sealed class NetworkConfig
     public bool Off { get; set; }
 
     private List<string> _policies = [];
+    private List<string> _oldKeys = [];
+    private List<string> _oldKeyMembers = [];
+
+    /// <summary>Earlier network keys (base64, newest first), for members who missed a key change. Protected on disk.</summary>
+    public List<string> OldKeys
+    {
+        get => _oldKeys;
+        set => _oldKeys = value ?? [];
+    }
+
+    /// <summary>Ids of members who may still connect with an earlier key.</summary>
+    public List<string> OldKeyMembers
+    {
+        get => _oldKeyMembers;
+        set => _oldKeyMembers = value ?? [];
+    }
 
     /// <summary>The network's policies (base64, signed), oldest first. Absent for networks from before 0.4.</summary>
     public List<string> Policies

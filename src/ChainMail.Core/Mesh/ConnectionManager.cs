@@ -16,6 +16,33 @@ internal sealed class ConnectionManager(MeshContext ctx)
     private MeshTimings T => ctx.Timings;
 
     /// <summary>Called by the handshake service (under the lock) when a session completes.</summary>
+    /// <summary>Protocol 3 is the first that can receive a new network key.</summary>
+    public const ushort KeyChangeProtocol = 3;
+
+    /// <summary>
+    /// A member on an earlier key whose ChainMail predates key changes can never get the new key: it's
+    /// disconnected, and its earlier key refused for a while, until it's updated.
+    /// </summary>
+    public bool CutOffIfKeyless(Peer peer, long now)
+    {
+        bool knownOld = peer.HelloReceived || peer.ProtocolVersion == ProtocolInfo.Legacy;
+        if (!peer.SessionOnOldKey || !knownOld || peer.ProtocolVersion >= KeyChangeProtocol || peer.Current is null)
+        {
+            return false;
+        }
+
+        if (!peer.OldKeyVersionWarned)
+        {
+            peer.OldKeyVersionWarned = true;
+            ctx.Log.Warn(Loc.F(CoreStrings.Key_PeerTooOld, peer.Network.Name, peer.DisplayName));
+        }
+
+        peer.OldKeyRefusedUntil = now + 5 * 60_000;
+        ctx.Handshakes.CancelFor(peer);
+        Disconnect(peer, now);
+        return true;
+    }
+
     /// <summary>Forgets the sessions with a peer; the next tick starts reconnecting (if its network is on).</summary>
     public void Disconnect(Peer peer, long now)
     {
@@ -66,6 +93,18 @@ internal sealed class ConnectionManager(MeshContext ctx)
         if (peer.WelcomePending is null)
         {
             ctx.Gossip.OnPeerConnected(peer);
+            if (peer.SessionOnOldKey)
+            {
+                ctx.Policies.SendKey(peer);
+            }
+            else if (peer.Network.OldKeyMembers.Remove(peer.Id))
+            {
+                ctx.MarkDirty();
+                if (peer.Network.ForgetOldKeysIfDone())
+                {
+                    ctx.RefreshTagIndex();
+                }
+            }
         }
 
         ctx.Paths.OnPeerConnected(peer, now);
@@ -121,6 +160,10 @@ internal sealed class ConnectionManager(MeshContext ctx)
         peer.AppVersion = appVersion.Length > 0 ? appVersion : null;
         peer.HelloReceived = true;
         peer.HelloDeadline = 0;
+        if (CutOffIfKeyless(peer, MeshContext.Now))
+        {
+            return;
+        }
         if (hasOurs)
         {
             peer.PeerHasOurHello = true;
@@ -210,6 +253,10 @@ internal sealed class ConnectionManager(MeshContext ctx)
             peer.ProtocolMinCompatible = ProtocolInfo.Legacy;
             peer.AppVersion = ProtocolInfo.LegacyAppVersion;
             peer.HelloDeadline = 0;
+            if (CutOffIfKeyless(peer, now))
+            {
+                return;
+            }
         }
 
         // Rekey: initiator starts at RekeyAfterMs (or RekeyAfterMessages); responder falls back before RejectAfterMs.
@@ -238,13 +285,14 @@ internal sealed class ConnectionManager(MeshContext ctx)
         // To avoid duplicate sessions the lower id initiates. The other side sends punch packets so its
         // router lets those handshakes in, and only initiates itself if nothing happened for a while.
         bool initiate = ctx.Me < peer.Id || now - peer.DisconnectedAt > T.InitiateGraceMs;
+        (byte[] psk, ulong tag) = network.HandshakeKeyFor(peer, now);
         if (initiate)
         {
-            ctx.Handshakes.Initiate(peer, network.Psk, network.PskTag, candidates, relay);
+            ctx.Handshakes.Initiate(peer, psk, tag, candidates, relay);
         }
         else
         {
-            SendPunches(network.PskTag, network.Psk, candidates);
+            SendPunches(tag, psk, candidates);
         }
 
         peer.HandshakeAttempts++;

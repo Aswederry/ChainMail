@@ -336,11 +336,26 @@ public sealed class MeshNode : IDisposable
                 throw new InvalidOperationException(CoreStrings.Policy_NotAllowed);
             }
 
-            _ctx.Policies.Change(network, p => p with
+            // A new key, so the removed member can't come back under another identity with the one it knows.
+            byte[] newKey = RandomNumberGenerator.GetBytes(ControlMessages.PskSize);
+            try
             {
-                Admins = p.Admins.Where(a => a != member).ToArray(),
-                Removed = p.IsRemoved(member) ? p.Removed : p.Removed.Append(member).TakeLast(NetworkPolicy.MaxRemoved).ToArray(),
-            });
+                ulong newTag = MeshNetwork.ComputeTag(newKey);
+                _ctx.Policies.Change(
+                    network,
+                    p => p with
+                    {
+                        Admins = p.Admins.Where(a => a != member).ToArray(),
+                        Removed = p.IsRemoved(member) ? p.Removed : p.Removed.Append(member).TakeLast(NetworkPolicy.MaxRemoved).ToArray(),
+                        KeyEpoch = p.KeyEpoch + 1,
+                        KeyTag = newTag,
+                    },
+                    newKey);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(newKey);
+            }
         }
 
         _wake.Set();

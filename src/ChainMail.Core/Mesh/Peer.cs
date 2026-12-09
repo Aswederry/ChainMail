@@ -215,6 +215,14 @@ internal sealed class Peer
     public int ProbeRound { get; set; }
     public long LastProbeBurst { get; set; }
     public long LastHandshakeInitAcceptedAt { get; set; }
+
+    /// <summary>The latest session was made with an earlier network key; the peer still needs the current one.</summary>
+    public bool SessionOnOldKey { get; set; }
+
+    /// <summary>Until then, handshakes with an earlier key are refused (a version that can't take the new key).</summary>
+    public long OldKeyRefusedUntil { get; set; }
+
+    public bool OldKeyVersionWarned { get; set; }
     public long LastPunchResetAt { get; set; }
     public long RelaySelectedAt { get; set; }
     public PathKind LastReportedPath { get; set; } = PathKind.None;

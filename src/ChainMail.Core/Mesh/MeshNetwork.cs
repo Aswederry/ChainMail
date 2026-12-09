@@ -239,6 +239,114 @@ internal sealed class MeshNetwork(NetworkId id, string name)
 
         Psk = [];
         PskTag = 0;
+        ForgetOldKeys();
+    }
+
+    /// <summary>Earlier network keys, newest first, so members who missed a key change can still reconnect.</summary>
+    public const int MaxOldKeys = 4;
+
+    private readonly List<(byte[] Psk, ulong Tag)> _oldKeys = [];
+
+    public IReadOnlyList<(byte[] Psk, ulong Tag)> OldKeys => _oldKeys;
+
+    /// <summary>
+    /// Members allowed to connect with an earlier key: those known when the key changed that haven't
+    /// connected with the new one since. Anyone else (a removed member under a new identity, say) is refused.
+    /// </summary>
+    public HashSet<NodeId> OldKeyMembers { get; } = new();
+
+    /// <summary>Switches to a new key, keeping the current one for <paramref name="members"/> until they have the new one.</summary>
+    public void ChangeKey(ReadOnlySpan<byte> psk, IEnumerable<NodeId> members)
+    {
+        byte[] fresh = psk.ToArray(); // first: psk may be one of the old keys wiped below
+        ulong tag = ComputeTag(fresh);
+        if (tag == PskTag)
+        {
+            CryptographicOperations.ZeroMemory(fresh);
+            return;
+        }
+
+        int earlier = _oldKeys.FindIndex(k => k.Tag == tag);
+        if (earlier >= 0)
+        {
+            // Back to an earlier key: a competing change without a new key won.
+            CryptographicOperations.ZeroMemory(_oldKeys[earlier].Psk);
+            _oldKeys.RemoveAt(earlier);
+        }
+
+        if (Psk.Length == ControlMessages.PskSize)
+        {
+            _oldKeys.Insert(0, (Psk, PskTag));
+        }
+
+        while (_oldKeys.Count > MaxOldKeys)
+        {
+            CryptographicOperations.ZeroMemory(_oldKeys[^1].Psk);
+            _oldKeys.RemoveAt(_oldKeys.Count - 1);
+        }
+
+        Psk = fresh;
+        PskTag = tag;
+        OldKeyMembers.UnionWith(members);
+    }
+
+    /// <summary>Restores a saved earlier key (oldest last).</summary>
+    public void AddOldKey(byte[] psk)
+    {
+        if (psk.Length == ControlMessages.PskSize && _oldKeys.Count < MaxOldKeys)
+        {
+            _oldKeys.Add((psk.ToArray(), ComputeTag(psk)));
+        }
+    }
+
+    public byte[]? OldKeyByTag(ulong tag)
+    {
+        foreach ((byte[] psk, ulong oldTag) in _oldKeys)
+        {
+            if (oldTag == tag)
+            {
+                return psk;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Wipes earlier keys once every member has the current one. Returns whether any were wiped.</summary>
+    public bool ForgetOldKeysIfDone()
+    {
+        if (_oldKeys.Count == 0 || OldKeyMembers.Count > 0)
+        {
+            return false;
+        }
+
+        ForgetOldKeys();
+        return true;
+    }
+
+    private void ForgetOldKeys()
+    {
+        foreach ((byte[] psk, _) in _oldKeys)
+        {
+            CryptographicOperations.ZeroMemory(psk);
+        }
+
+        _oldKeys.Clear();
+        OldKeyMembers.Clear();
+    }
+
+    /// <summary>
+    /// The key for the next handshake with <paramref name="peer"/>: the current one, alternating with the
+    /// earlier ones while the peer may not have it yet.
+    /// </summary>
+    public (byte[] Psk, ulong Tag) HandshakeKeyFor(Peer peer, long now)
+    {
+        if (_oldKeys.Count == 0 || !OldKeyMembers.Contains(peer.Id) || peer.HandshakeAttempts % 2 == 0 || peer.OldKeyRefusedUntil > now)
+        {
+            return (Psk, PskTag);
+        }
+
+        return _oldKeys[(peer.HandshakeAttempts / 2) % _oldKeys.Count];
     }
 
     public void RefreshIndexes()
@@ -301,7 +409,7 @@ internal sealed class MeshNetwork(NetworkId id, string name)
         return records;
     }
 
-    private static ulong ComputeTag(ReadOnlySpan<byte> psk)
+    internal static ulong ComputeTag(ReadOnlySpan<byte> psk)
     {
         ReadOnlySpan<byte> domain = "ChainMail psk tag"u8;
         Span<byte> input = stackalloc byte[domain.Length + ControlMessages.PskSize];

@@ -160,6 +160,40 @@ internal static class ControlMessages
         return r.Ok && r.Remaining == 0;
     }
 
+    /// <summary>Asks a member for the network key with this tag.</summary>
+    public static int WriteKeyRequest(Span<byte> destination, ulong tag)
+    {
+        var w = new SpanWriter(destination);
+        w.U8((byte)MessageKind.KeyRequest);
+        w.U64(tag);
+        return w.Position;
+    }
+
+    public static bool TryReadKeyRequest(ReadOnlySpan<byte> body, out ulong tag)
+    {
+        var r = new SpanReader(body);
+        tag = r.U64();
+        return r.Ok && r.Remaining == 0;
+    }
+
+    /// <summary>The current network key, sent only inside an encrypted session to a member in good standing.</summary>
+    public static int WriteKeyUpdate(Span<byte> destination, ulong tag, ReadOnlySpan<byte> psk)
+    {
+        var w = new SpanWriter(destination);
+        w.U8((byte)MessageKind.KeyUpdate);
+        w.U64(tag);
+        w.Bytes(psk);
+        return w.Position;
+    }
+
+    public static bool TryReadKeyUpdate(ReadOnlySpan<byte> body, out ulong tag, out ReadOnlySpan<byte> psk)
+    {
+        var r = new SpanReader(body);
+        tag = r.U64();
+        psk = r.Bytes(PskSize);
+        return r.Ok && r.Remaining == 0 && psk.Length == PskSize;
+    }
+
     public static int WriteKindOnly(Span<byte> destination, MessageKind kind)
     {
         if (destination.Length < 1)
