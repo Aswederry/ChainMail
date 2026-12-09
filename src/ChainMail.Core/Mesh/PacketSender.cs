@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using ChainMail.Core.Buffers;
 using ChainMail.Core.Model;
 using ChainMail.Core.Net;
@@ -29,7 +30,7 @@ internal readonly struct PacketOrigin
 
     public static PacketOrigin ViaRelay(Peer relay, NodeId from) => new(default, relay, from);
 
-    public override string ToString() => IsDirect ? Endpoint.ToString() : $"relay via {Relay!.DisplayName}";
+    public override string ToString() => IsDirect ? Endpoint.ToString() : Loc.F(CoreStrings.Path_RelayedThrough, Relay!.DisplayName);
 }
 
 /// <summary>

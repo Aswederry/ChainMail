@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
@@ -90,7 +91,7 @@ internal sealed unsafe partial class WintunApi : IDisposable
                 byte[] actualHash = SHA256.HashData(lockStream);
                 if (!CryptographicOperations.FixedTimeEquals(actualHash, expectedHash))
                 {
-                    throw new TunnelException("wintun.dll failed SHA-256 integrity verification.");
+                    throw new TunnelException(CoreStrings.Tunnel_HashFailed);
                 }
             }
 

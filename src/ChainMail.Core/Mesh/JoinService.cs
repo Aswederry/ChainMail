@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Security.Cryptography;
 using ChainMail.Core.Buffers;
 using ChainMail.Core.Diagnostics;
@@ -80,13 +81,13 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
         if (invite.ExpiresAt < DateTimeOffset.UtcNow)
         {
             CryptographicOperations.ZeroMemory(invite.Secret);
-            throw new InvalidOperationException("This invite has expired. Ask for a new one.");
+            throw new InvalidOperationException(CoreStrings.Join_Expired);
         }
 
         if (invite.InviterId == ctx.Me)
         {
             CryptographicOperations.ZeroMemory(invite.Secret);
-            throw new InvalidOperationException("That's your own invite. Send it to the person who wants to join.");
+            throw new InvalidOperationException(CoreStrings.Join_OwnInvite);
         }
 
         IPv4Endpoint[] candidates = await ctx.Candidates.GatherForInviteAsync(cancellationToken).ConfigureAwait(false);
@@ -102,7 +103,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
             if (ctx.Networks.TryGetValue(invite.NetworkId, out MeshNetwork? existing) && !existing.IsJoining)
             {
                 CryptographicOperations.ZeroMemory(invite.Secret);
-                throw new InvalidOperationException("You're already a member of this network.");
+                throw new InvalidOperationException(CoreStrings.Join_AlreadyMember);
             }
 
             JoinAttempt? sameInvite = _attempts.Find(a => a.Invite.InviteId == invite.InviteId);
@@ -116,7 +117,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
                 // Supersede any stale join attempt targeting the same NetworkId.
                 foreach (JoinAttempt other in _attempts.Where(a => a.Network.Id == invite.NetworkId).ToList())
                 {
-                    Fail(other, "Replaced by a newer invite for the same network.");
+                    Fail(other, CoreStrings.Join_Replaced);
                 }
 
                 attempt = StartAttempt(invite, localSubnets);
@@ -157,7 +158,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
 
             if (now > attempt.Deadline)
             {
-                Fail(attempt, "Couldn't reach the inviter in time. Check that they pasted your reply code, or try a new invite.");
+                Fail(attempt, CoreStrings.Join_TimedOut);
                 continue;
             }
 
@@ -254,19 +255,19 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
                 !IPv4.IsValidChainMailSubnet(welcome.SubnetBase) ||
                 !IPv4.IsValidHostInSubnet(welcome.AssignedIp, welcome.SubnetBase))
             {
-                Fail(attempt, "The inviter sent an invalid network address or subnet.");
+                Fail(attempt, CoreStrings.Join_BadAddress);
                 return;
             }
 
             if (ctx.Networks.Values.Any(n => n != network && n.SubnetBase == welcome.SubnetBase))
             {
-                Fail(attempt, "That network uses the same address range as another network you're in.");
+                Fail(attempt, CoreStrings.Join_RangeInUse);
                 return;
             }
 
             if (attempt.LocalSubnets.Contains(welcome.SubnetBase))
             {
-                Fail(attempt, "That network's address range conflicts with a local network on this PC.");
+                Fail(attempt, CoreStrings.Join_RangeConflict);
                 return;
             }
 
@@ -295,7 +296,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
 
             ctx.ApplyAdapterAddress(network);
             ctx.TopologyChanged(tagKeysChanged: true);
-            ctx.Log.Info($"Joined \"{network.Name}\" as {IPv4.Format(network.MyIp)}.");
+            ctx.Log.Info(Loc.F(CoreStrings.Join_Done, network.Name, IPv4.Format(network.MyIp)));
 
             SendWelcomeAck(from);
             ctx.Gossip.SendRoster(from);
@@ -382,7 +383,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
         };
         _attempts.Add(attempt);
         ctx.TopologyChanged(tagKeysChanged: true);
-        ctx.Log.Info($"Joining \"{cleanNetworkName}\": trying to reach {(cleanInviterName.Length > 0 ? cleanInviterName : invite.InviterId.ToShortString())} at {string.Join(", ", validCandidates)}...");
+        ctx.Log.Info(Loc.F(CoreStrings.Join_Reaching, cleanNetworkName, cleanInviterName.Length > 0 ? cleanInviterName : invite.InviterId.ToShortString(), string.Join(", ", validCandidates)));
         return attempt;
     }
 
@@ -404,7 +405,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
             return;
         }
 
-        ctx.Log.Warn($"Joining \"{Log.SanitizeText(attempt.Invite.NetworkName)}\" failed: {reason}");
+        ctx.Log.Warn(Loc.F(CoreStrings.Join_Failed, Log.SanitizeText(attempt.Invite.NetworkName), reason));
         if (attempt.Network.IsJoining && !_attempts.Any(a => a.Network == attempt.Network))
         {
             long now = MeshContext.Now;

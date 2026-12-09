@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using ChainMail.Core.Diagnostics;
@@ -84,7 +85,7 @@ public sealed unsafe class WintunTunnel : ITunnelDevice
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or ArgumentException or IOException or UnauthorizedAccessException)
         {
-            throw new TunnelException($"Couldn't load wintun.dll: {ex.Message}");
+            throw new TunnelException(Loc.F(CoreStrings.Tunnel_LoadFailed, ex.Message));
         }
 
         return CreateCore(api, settings, log);
@@ -103,7 +104,7 @@ public sealed unsafe class WintunTunnel : ITunnelDevice
         }
         catch (Exception ex) when (ex is EntryPointNotFoundException or ArgumentException)
         {
-            throw new TunnelException($"Couldn't resolve wintun.dll exports: {ex.Message}");
+            throw new TunnelException(Loc.F(CoreStrings.Tunnel_ExportsFailed, ex.Message));
         }
 
         return CreateCore(api, settings, log);
@@ -148,8 +149,8 @@ public sealed unsafe class WintunTunnel : ITunnelDevice
             {
                 int error = Marshal.GetLastSystemError();
                 throw new TunnelException(error == 5
-                    ? "Creating the virtual adapter needs administrator rights. Run ChainMail as administrator."
-                    : $"Couldn't create the virtual adapter (Windows error {error}).");
+                    ? CoreStrings.Tunnel_NeedsAdmin
+                    : Loc.F(CoreStrings.Tunnel_CreateFailed, error));
             }
 
             ulong luid;
@@ -168,7 +169,7 @@ public sealed unsafe class WintunTunnel : ITunnelDevice
 
             if (configError != 0)
             {
-                throw new TunnelException($"Couldn't configure the virtual adapter's MTU/metric (Windows error {configError}).");
+                throw new TunnelException(Loc.F(CoreStrings.Tunnel_ConfigureFailed, configError));
             }
 
             Marshal.SetLastSystemError(0);
@@ -176,11 +177,11 @@ public sealed unsafe class WintunTunnel : ITunnelDevice
             if (session == 0)
             {
                 int error = Marshal.GetLastSystemError();
-                throw new TunnelException($"Couldn't start the virtual adapter session (Windows error {error}).");
+                throw new TunnelException(Loc.F(CoreStrings.Tunnel_SessionFailed, error));
             }
 
             uint version = api.GetRunningDriverVersion();
-            log.Info($"Virtual adapter \"{adapterName}\" is up (Wintun {version >> 16}.{version & 0xFFFF}).");
+            log.Info(Loc.F(CoreStrings.Tunnel_Up, adapterName, $"{version >> 16}.{version & 0xFFFF}"));
 
             CancellationTokenSource? cts = settings.MarkPrivate ? new CancellationTokenSource() : null;
             var tunnel = new WintunTunnel(api, adapter, session, luid, log, cts);
@@ -289,7 +290,7 @@ public sealed unsafe class WintunTunnel : ITunnelDevice
             int error = IpHelper.AddAddress(_luid, address, prefixLength);
             if (error != 0)
             {
-                throw new TunnelException($"Couldn't assign {IPv4.Format(address)}/{prefixLength} to the adapter (Windows error {error}).");
+                throw new TunnelException(Loc.F(CoreStrings.Tunnel_AssignFailed, $"{IPv4.Format(address)}/{prefixLength}", error));
             }
         }
         finally
@@ -310,7 +311,7 @@ public sealed unsafe class WintunTunnel : ITunnelDevice
             int error = IpHelper.RemoveAddress(_luid, address, prefixLength);
             if (error != 0)
             {
-                _log.Warn($"Couldn't remove {IPv4.Format(address)} from the adapter (Windows error {error}).");
+                _log.Warn(Loc.F(CoreStrings.Tunnel_RemoveFailed, IPv4.Format(address), error));
             }
         }
         finally
@@ -353,7 +354,7 @@ public sealed unsafe class WintunTunnel : ITunnelDevice
                     }
                     catch (Exception ex)
                     {
-                        _log.Error($"Error forwarding a packet from the adapter: {ex.Message}");
+                        _log.Error(Loc.F(CoreStrings.Tunnel_ForwardError, ex.Message));
                     }
                     finally
                     {
@@ -377,7 +378,7 @@ public sealed unsafe class WintunTunnel : ITunnelDevice
                         int waitError = Marshal.GetLastPInvokeError();
                         if (Volatile.Read(ref _disposing) == 0)
                         {
-                            _log.Error($"Virtual adapter wait failed (Windows error {waitError}).");
+                            _log.Error(Loc.F(CoreStrings.Tunnel_WaitFailed, waitError));
                         }
 
                         if (++consecutiveErrors > 50)
@@ -402,7 +403,7 @@ public sealed unsafe class WintunTunnel : ITunnelDevice
                 {
                     if (Volatile.Read(ref _disposing) == 0)
                     {
-                        _log.Error($"The virtual adapter stopped (Windows error {error}).");
+                        _log.Error(Loc.F(CoreStrings.Tunnel_Stopped, error));
                     }
 
                     break;

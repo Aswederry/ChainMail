@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using ChainMail.Core.Buffers;
@@ -47,8 +48,9 @@ internal sealed class ConnectionManager(MeshContext ctx)
         }
 
         peer.ConnectedAt = now;
-        string network = peer.Network.IsJoining ? "" : $"{peer.Network.Name}: ";
-        ctx.Log.Info($"{network}connected to {peer.DisplayName} ({origin}).");
+        ctx.Log.Info(peer.Network.IsJoining
+            ? Loc.F(CoreStrings.Peer_ConnectedJoining, peer.DisplayName, origin)
+            : Loc.F(CoreStrings.Peer_Connected, peer.Network.Name, peer.DisplayName, origin));
         if (peer.WelcomePending is null)
         {
             ctx.Gossip.OnPeerConnected(peer);
@@ -120,7 +122,7 @@ internal sealed class ConnectionManager(MeshContext ctx)
         if (!peer.VersionWarned && ProtocolInfo.Compare(version, minCompatible) is VersionMatch.PeerTooOld or VersionMatch.SelfTooOld)
         {
             peer.VersionWarned = true;
-            ctx.Log.Warn($"{peer.Network.Name}: {peer.DisplayName} runs ChainMail {peer.AppVersion ?? "(unknown version)"}, which can't work with your {ProtocolInfo.AppVersion}.");
+            ctx.Log.Warn(Loc.F(CoreStrings.Peer_Incompatible, peer.Network.Name, peer.DisplayName, peer.AppVersion ?? CoreStrings.Peer_UnknownVersion, ProtocolInfo.AppVersion));
         }
     }
 
@@ -163,8 +165,8 @@ internal sealed class ConnectionManager(MeshContext ctx)
         if (peer.Current is not null && !alive)
         {
             ctx.Log.Info(expired
-                ? $"{network.Name}: session with {peer.DisplayName} expired without rekeying; reconnecting."
-                : $"{network.Name}: lost connection to {peer.DisplayName}.");
+                ? Loc.F(CoreStrings.Peer_SessionExpired, network.Name, peer.DisplayName)
+                : Loc.F(CoreStrings.Peer_Lost, network.Name, peer.DisplayName));
             peer.DropSessions(ctx.Sessions, now);
             peer.DisconnectedAt = now;
             peer.NextHandshakeAt = now;

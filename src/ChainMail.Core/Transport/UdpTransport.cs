@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Net;
 using System.Net.Sockets;
 using ChainMail.Core.Buffers;
@@ -57,7 +58,7 @@ public sealed class UdpTransport : IDisposable
     {
         if (preferredPort is < 0 or > 65535)
         {
-            log.Warn($"Invalid UDP port {preferredPort}, using a random port instead.");
+            log.Warn(Loc.F(CoreStrings.Udp_BadPort, preferredPort));
             preferredPort = 0;
         }
 
@@ -77,7 +78,7 @@ public sealed class UdpTransport : IDisposable
             }
             catch (SocketException) when (preferredPort != 0)
             {
-                log.Warn($"UDP port {preferredPort} is in use, using a random port instead.");
+                log.Warn(Loc.F(CoreStrings.Udp_PortInUse, preferredPort));
                 socket.Bind(new IPEndPoint(address, 0));
             }
         }
@@ -182,7 +183,7 @@ public sealed class UdpTransport : IDisposable
                 {
                     if (!IsDisposed)
                     {
-                        _log.Error($"UDP socket stopped: {ex.SocketErrorCode}");
+                        _log.Error(Loc.F(CoreStrings.Udp_Stopped, ex.SocketErrorCode));
                     }
 
                     break;
@@ -193,7 +194,7 @@ public sealed class UdpTransport : IDisposable
                     if (now - _lastSocketErrorLog > ErrorLogThrottleMs)
                     {
                         _lastSocketErrorLog = now;
-                        _log.Warn($"UDP receive error: {ex.SocketErrorCode}");
+                        _log.Warn(Loc.F(CoreStrings.Udp_ReceiveError, ex.SocketErrorCode));
                     }
 
                     Thread.Sleep(10);
@@ -210,7 +211,7 @@ public sealed class UdpTransport : IDisposable
                     if (now - _lastHandlerErrorLog > ErrorLogThrottleMs)
                     {
                         _lastHandlerErrorLog = now;
-                        _log.Error($"Error handling packet: {ex}");
+                        _log.Error(Loc.F(CoreStrings.Udp_PacketError, ex));
                     }
                 }
             }

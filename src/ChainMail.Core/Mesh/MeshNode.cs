@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Net;
 using System.Security.Cryptography;
 using ChainMail.Core.Config;
@@ -116,7 +117,7 @@ public sealed class MeshNode : IDisposable
         {
             if (config.IdentityPrivateKey is not null)
             {
-                options.Log.Error($"Saved identity was unusable ({ex.Message}); created a new one. Networks need a new invite.");
+                options.Log.Error(Loc.F(CoreStrings.Node_IdentityReset, ex.Message));
                 config.Networks.Clear();
             }
 
@@ -172,7 +173,7 @@ public sealed class MeshNode : IDisposable
         _ctx.Tunnel?.Start(_ctx.DataPlane);
         _maintenance = new Thread(MaintenanceLoop, maxStackSize: 256 * 1024) { IsBackground = true, Name = "ChainMail maintenance" };
         _maintenance.Start();
-        _ctx.Log.Info($"Node {Id.ToShortString()} listening on UDP port {LocalEndpoint.Port}.");
+        _ctx.Log.Info(Loc.F(CoreStrings.Node_Listening, Id.ToShortString(), LocalEndpoint.Port));
     }
 
     /// <summary>Creates a new network with this node as its first member.</summary>
@@ -181,7 +182,7 @@ public sealed class MeshNode : IDisposable
         name = Log.SanitizeText(name).Trim();
         if (name.Length == 0)
         {
-            throw new ArgumentException("Give the network a name.", nameof(name));
+            throw new ArgumentException(CoreStrings.Node_NameRequired, nameof(name));
         }
 
         List<uint> localAddresses = LocalAddresses.GetLanAddresses(_ => false, Tunnel.WintunNames.AdapterName, includeVirtualAdapters: true);
@@ -212,7 +213,7 @@ public sealed class MeshNode : IDisposable
             _ctx.Networks[network.Id] = network;
             _ctx.ApplyAdapterAddress(network);
             _ctx.TopologyChanged(tagKeysChanged: true);
-            _ctx.Log.Info($"Created network \"{network.Name}\" ({network.SubnetText}); your address is {IPv4.Format(network.MyIp)}.");
+            _ctx.Log.Info(Loc.F(CoreStrings.Node_Created, network.Name, network.SubnetText, IPv4.Format(network.MyIp)));
             return network.Id;
         }
     }
@@ -259,7 +260,7 @@ public sealed class MeshNode : IDisposable
             network.ZeroPsk();
             _ctx.Networks.Remove(id);
             _ctx.TopologyChanged(tagKeysChanged: true);
-            _ctx.Log.Info($"Left \"{network.Name}\".");
+            _ctx.Log.Info(Loc.F(CoreStrings.Node_Left, network.Name));
         }
 
         _wake.Set();
@@ -516,7 +517,7 @@ public sealed class MeshNode : IDisposable
             }
             catch (Exception ex)
             {
-                _ctx.Log.Error($"Maintenance error: {ex}");
+                _ctx.Log.Error(Loc.F(CoreStrings.Node_MaintenanceError, ex));
             }
 
             if (!_stopping)
@@ -546,7 +547,7 @@ public sealed class MeshNode : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
         {
-            _ctx.Log.Error($"Couldn't save settings: {ex.Message}");
+            _ctx.Log.Error(Loc.F(CoreStrings.Node_SaveFailed, ex.Message));
         }
     }
 

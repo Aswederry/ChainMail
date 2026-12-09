@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Security.Cryptography;
 using System.Text.Json;
 using ChainMail.Core.Diagnostics;
@@ -73,7 +74,7 @@ public sealed class FileConfigStore(string path) : IConfigStore
 
                 if (config.UdpPort is < 0 or > 65535)
                 {
-                    Log.Warn($"Saved UDP port {config.UdpPort} is out of range; using {AppConfig.DefaultUdpPort}.");
+                    Log.Warn(Loc.F(CoreStrings.Config_BadPort, config.UdpPort, AppConfig.DefaultUdpPort));
                     config.UdpPort = AppConfig.DefaultUdpPort;
                 }
 
@@ -92,14 +93,14 @@ public sealed class FileConfigStore(string path) : IConfigStore
             catch (CryptographicException ex)
             {
                 string backup = BackupCorruptFile();
-                string message = $"Settings file couldn't be decrypted ({ex.Message}); it may belong to another Windows account. Saved a backup as {backup} without overwriting your settings.";
+                string message = Loc.F(CoreStrings.Config_Undecryptable, ex.Message, backup);
                 Log.Error(message);
                 throw new InvalidOperationException(message, ex);
             }
             catch (Exception ex) when (ex is JsonException or FormatException)
             {
                 string backup = BackupCorruptFile();
-                Log.Error($"Settings file was unreadable ({ex.Message}); saved a copy as {backup} and started fresh.");
+                Log.Error(Loc.F(CoreStrings.Config_Unreadable, ex.Message, backup));
                 return new AppConfig();
             }
         }

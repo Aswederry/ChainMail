@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Security.Cryptography;
 using ChainMail.Core.Buffers;
 using ChainMail.Core.Net;
@@ -193,12 +194,13 @@ internal sealed class PathService(MeshContext ctx)
         peer.LastReportedPath = kind;
         if (kind == PathKind.Direct && previous == PathKind.Relayed)
         {
-            ctx.Log.Info($"{network.Name}: direct connection to {peer.DisplayName} at {peer.Paths.Direct}.");
+            ctx.Log.Info(Loc.F(CoreStrings.Path_DirectLog, network.Name, peer.DisplayName, peer.Paths.Direct));
         }
         else if (kind == PathKind.Relayed)
         {
-            string via = peer.Paths.Relay is { } relay ? $" via {relay.DisplayName}" : "";
-            ctx.Log.Info($"{network.Name}: traffic to {peer.DisplayName} is relayed{via}.");
+            ctx.Log.Info(peer.Paths.Relay is { } relay
+                ? Loc.F(CoreStrings.Path_RelayedLog, network.Name, peer.DisplayName, relay.DisplayName)
+                : Loc.F(CoreStrings.Path_RelayedLogUnknown, network.Name, peer.DisplayName));
         }
     }
 }

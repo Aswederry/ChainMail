@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using ChainMail.Core.Buffers;
 using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Model;
@@ -278,7 +279,7 @@ internal sealed class GossipService(MeshContext ctx)
             }
         }
 
-        ctx.Log.Info($"{network.Name}: {Log.SanitizeText(peer.DisplayName)} left the network.");
+        ctx.Log.Info(Loc.F(CoreStrings.Member_Left, network.Name, Log.SanitizeText(peer.DisplayName)));
     }
 
     private bool Merge(
@@ -375,7 +376,7 @@ internal sealed class GossipService(MeshContext ctx)
         if (!network.IsJoining)
         {
             string display = record.Name.Length > 0 ? Log.SanitizeText(record.Name) : record.Id.ToShortString();
-            ctx.Log.Info($"{network.Name}: {display} ({ctx.Describe(record.VirtualIp)}) is a member (heard from {Log.SanitizeText(from.DisplayName)}).");
+            ctx.Log.Info(Loc.F(CoreStrings.Member_Learned, network.Name, display, ctx.Describe(record.VirtualIp), Log.SanitizeText(from.DisplayName)));
         }
 
         return true;
@@ -431,7 +432,7 @@ internal sealed class GossipService(MeshContext ctx)
         network.MyIp = next;
         ctx.ApplyAdapterAddress(network);
         UpdateSelf(network, r => r with { VirtualIp = next });
-        ctx.Log.Warn($"{network.Name}: address {IPv4.Format(previous)} was taken by another member, now using {IPv4.Format(next)}.");
+        ctx.Log.Warn(Loc.F(CoreStrings.Member_AddressMoved, network.Name, IPv4.Format(previous), IPv4.Format(next)));
     }
 
     private void FillNeighbors(MeshNetwork network, long now, List<NodeId> destination)

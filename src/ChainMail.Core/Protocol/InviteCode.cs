@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using ChainMail.Core.Crypto;
@@ -84,13 +85,13 @@ public sealed class InviteCode
 
     public static InviteCode Decode(string text)
     {
-        byte[] payload = CodeFormat.Decode(Prefix, text, "invite code");
+        byte[] payload = CodeFormat.Decode(Prefix, text, CoreStrings.Code_Invite);
         try
         {
             var r = new SpanReader(payload);
             if (r.U8() != Version)
             {
-                throw new FormatException("This invite code was made by a different version of ChainMail.");
+                throw new FormatException(CoreStrings.Code_InviteVersion);
             }
 
             NetworkId networkId = r.Network();
@@ -109,7 +110,7 @@ public sealed class InviteCode
                 expiresUnixSeconds > (ulong)DateTimeOffset.MaxValue.ToUnixTimeSeconds())
             {
                 CryptographicOperations.ZeroMemory(secret);
-                throw new FormatException("The invite code is damaged.");
+                throw new FormatException(CoreStrings.Code_InviteDamaged);
             }
 
             return new InviteCode

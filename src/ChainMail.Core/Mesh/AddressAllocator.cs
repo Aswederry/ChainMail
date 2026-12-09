@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using ChainMail.Core.Model;
@@ -19,7 +20,7 @@ internal static class AddressAllocator
             }
         }
 
-        throw new InvalidOperationException("No free 10.x.0.0/16 subnet left.");
+        throw new InvalidOperationException(CoreStrings.Address_NoRange);
     }
 
     /// <summary>
@@ -58,6 +59,6 @@ internal static class AddressAllocator
             }
         }
 
-        throw new InvalidOperationException("The network has no free addresses.");
+        throw new InvalidOperationException(CoreStrings.Address_Full);
     }
 }

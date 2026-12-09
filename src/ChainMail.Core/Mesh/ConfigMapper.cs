@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Security.Cryptography;
 using ChainMail.Core.Config;
 using ChainMail.Core.Crypto;
@@ -149,7 +150,7 @@ internal static class ConfigMapper
             }
             catch (Exception ex) when (ex is FormatException or ArgumentException or CryptographicException)
             {
-                ctx.Log.Error($"Skipped saved network \"{cleanName}\": {ex.Message}");
+                ctx.Log.Error(Loc.F(CoreStrings.Config_SkippedNetwork, cleanName, ex.Message));
             }
         }
     }

@@ -1,0 +1,337 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Join_Expired" xml:space="preserve">
+    <value>This invite has expired. A new one must be requested from a member.</value>
+  </data>
+  <data name="Join_OwnInvite" xml:space="preserve">
+    <value>This invite was created on this computer. It is meant to be sent to the person who is joining.</value>
+  </data>
+  <data name="Join_AlreadyMember" xml:space="preserve">
+    <value>This computer is already a member of this network.</value>
+  </data>
+  <data name="Join_Replaced" xml:space="preserve">
+    <value>Replaced by a newer invite to the same network.</value>
+  </data>
+  <data name="Join_TimedOut" xml:space="preserve">
+    <value>The inviting member could not be reached in time. Either the reply code was not entered on their side, or a new invite is needed.</value>
+  </data>
+  <data name="Join_BadAddress" xml:space="preserve">
+    <value>The inviting member sent an invalid network address or range.</value>
+  </data>
+  <data name="Join_RangeInUse" xml:space="preserve">
+    <value>This network uses the same address range as another network this computer belongs to.</value>
+  </data>
+  <data name="Join_RangeConflict" xml:space="preserve">
+    <value>The address range of this network overlaps a local network on this computer.</value>
+  </data>
+  <data name="Join_Done" xml:space="preserve">
+    <value>Joined “{0}” with the address {1}.</value>
+    <comment>{0} is a network name, {1} an IP address.</comment>
+  </data>
+  <data name="Join_Reaching" xml:space="preserve">
+    <value>Joining “{0}”: contacting {1} at {2}…</value>
+    <comment>{0} is a network name, {1} a person's name, {2} a list of addresses.</comment>
+  </data>
+  <data name="Join_Failed" xml:space="preserve">
+    <value>Joining “{0}” failed: {1}</value>
+    <comment>{0} is a network name, {1} the reason.</comment>
+  </data>
+  <data name="Invite_NotMember" xml:space="preserve">
+    <value>Invites can only be created for a network this computer belongs to.</value>
+  </data>
+  <data name="Invite_Left" xml:space="preserve">
+    <value>This computer has left the network.</value>
+  </data>
+  <data name="Invite_NotReply" xml:space="preserve">
+    <value>The text is not a ChainMail reply code.</value>
+  </data>
+  <data name="Invite_NoOpenInvite" xml:space="preserve">
+    <value>The reply code does not match any open invite from this computer. A new invite is needed.</value>
+  </data>
+  <data name="Invite_Used" xml:space="preserve">
+    <value>This invite has already been used. A new one is needed.</value>
+  </data>
+  <data name="Code_ReplyMismatch" xml:space="preserve">
+    <value>The reply code does not belong to this invite.</value>
+  </data>
+  <data name="Invite_NoAddresses" xml:space="preserve">
+    <value>The invite contains no addresses, so the person joining cannot reach this computer.</value>
+  </data>
+  <data name="Invite_LocalOnly" xml:space="preserve">
+    <value>The public address of this computer could not be determined, so the invite only works within the local network.</value>
+  </data>
+  <data name="Invite_Created" xml:space="preserve">
+    <value>{0}: invite created, valid for {1} minutes.</value>
+    <comment>{0} is a network name, {1} a number.</comment>
+  </data>
+  <data name="Invite_Connecting" xml:space="preserve">
+    <value>{0}: connecting to {1} ({2})…</value>
+    <comment>{0} is a network name, {1} a person's name, {2} a list of addresses.</comment>
+  </data>
+  <data name="Invite_Joined" xml:space="preserve">
+    <value>{0}: {1} joined with the address {2}.</value>
+    <comment>{0} is a network name, {1} a person's name, {2} an IP address.</comment>
+  </data>
+  <data name="Invite_NotConfirmed" xml:space="preserve">
+    <value>{0}: {1} did not confirm joining.</value>
+    <comment>{0} is a network name, {1} a person's name.</comment>
+  </data>
+  <data name="Code_WrongStart" xml:space="preserve">
+    <value>The text is not a ChainMail {0}; such codes begin with “{1}”.</value>
+    <comment>{0} is "invite code" or "reply code", {1} the beginning of the code.</comment>
+  </data>
+  <data name="Code_TooLong" xml:space="preserve">
+    <value>The {0} is too long.</value>
+    <comment>{0} is "invite code" or "reply code".</comment>
+  </data>
+  <data name="Code_Damaged" xml:space="preserve">
+    <value>The {0} is damaged. It must be copied again in full.</value>
+    <comment>{0} is "invite code" or "reply code".</comment>
+  </data>
+  <data name="Code_Incomplete" xml:space="preserve">
+    <value>The {0} is incomplete. It must be copied again in full.</value>
+    <comment>{0} is "invite code" or "reply code".</comment>
+  </data>
+  <data name="Code_DamagedOrIncomplete" xml:space="preserve">
+    <value>The {0} is damaged or incomplete. It must be copied again in full.</value>
+    <comment>{0} is "invite code" or "reply code".</comment>
+  </data>
+  <data name="Code_Invite" xml:space="preserve">
+    <value>invite code</value>
+    <comment>Used inside other messages, such as "The invite code is too long."</comment>
+  </data>
+  <data name="Code_InviteVersion" xml:space="preserve">
+    <value>This invite code was created by an incompatible version of ChainMail.</value>
+  </data>
+  <data name="Code_InviteDamaged" xml:space="preserve">
+    <value>The invite code is damaged.</value>
+  </data>
+  <data name="Code_Reply" xml:space="preserve">
+    <value>reply code</value>
+    <comment>Used inside other messages, such as "The reply code is too long."</comment>
+  </data>
+  <data name="Code_ReplyUnverified" xml:space="preserve">
+    <value>The reply code could not be verified.</value>
+  </data>
+  <data name="Code_ReplyDamaged" xml:space="preserve">
+    <value>The reply code is damaged.</value>
+  </data>
+  <data name="Code_ReplyVersion" xml:space="preserve">
+    <value>This reply code was created by an incompatible version of ChainMail.</value>
+  </data>
+  <data name="Node_IdentityReset" xml:space="preserve">
+    <value>The saved identity could not be used ({0}), so a new one was created. Rejoining the networks requires new invites.</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Node_Listening" xml:space="preserve">
+    <value>Node {0} is listening on UDP port {1}.</value>
+    <comment>{0} is a short identifier, {1} a port number.</comment>
+  </data>
+  <data name="Node_Created" xml:space="preserve">
+    <value>Network “{0}” created with the range {1}. The address of this computer is {2}.</value>
+    <comment>{0} is a network name, {1} an address range, {2} an IP address.</comment>
+  </data>
+  <data name="Node_Left" xml:space="preserve">
+    <value>Left “{0}”.</value>
+    <comment>{0} is a network name.</comment>
+  </data>
+  <data name="Node_MaintenanceError" xml:space="preserve">
+    <value>Maintenance error: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Node_SaveFailed" xml:space="preserve">
+    <value>The settings could not be saved: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Node_NameRequired" xml:space="preserve">
+    <value>The network needs a name.</value>
+  </data>
+  <data name="Address_NoRange" xml:space="preserve">
+    <value>No free 10.x.0.0/16 address range is left.</value>
+  </data>
+  <data name="Address_Full" xml:space="preserve">
+    <value>The network has no free addresses.</value>
+  </data>
+  <data name="Peer_ConnectedJoining" xml:space="preserve">
+    <value>Connected to {0} ({1}).</value>
+    <comment>{0} is a person's name, {1} an address or "relayed through ...".</comment>
+  </data>
+  <data name="Peer_Connected" xml:space="preserve">
+    <value>{0}: connected to {1} ({2}).</value>
+    <comment>{0} is a network name, {1} a person's name, {2} an address or "relayed through ...".</comment>
+  </data>
+  <data name="Peer_Incompatible" xml:space="preserve">
+    <value>{0}: {1} runs ChainMail {2}, which is incompatible with this computer's version {3}.</value>
+    <comment>{0} is a network name, {1} a person's name, {2} and {3} version numbers.</comment>
+  </data>
+  <data name="Peer_UnknownVersion" xml:space="preserve">
+    <value>(unknown version)</value>
+  </data>
+  <data name="Peer_SessionExpired" xml:space="preserve">
+    <value>{0}: the session with {1} expired without a key renewal. Reconnecting.</value>
+    <comment>{0} is a network name, {1} a person's name.</comment>
+  </data>
+  <data name="Peer_Lost" xml:space="preserve">
+    <value>{0}: connection to {1} lost.</value>
+    <comment>{0} is a network name, {1} a person's name.</comment>
+  </data>
+  <data name="Path_RelayedThrough" xml:space="preserve">
+    <value>relayed through {0}</value>
+    <comment>{0} is a person's name.</comment>
+  </data>
+  <data name="Path_DirectLog" xml:space="preserve">
+    <value>{0}: direct connection to {1} at {2}.</value>
+    <comment>{0} is a network name, {1} a person's name, {2} an address.</comment>
+  </data>
+  <data name="Path_RelayedLog" xml:space="preserve">
+    <value>{0}: traffic to {1} is relayed through {2}.</value>
+    <comment>{0} is a network name, {1} and {2} are people's names.</comment>
+  </data>
+  <data name="Path_RelayedLogUnknown" xml:space="preserve">
+    <value>{0}: traffic to {1} is relayed.</value>
+    <comment>{0} is a network name, {1} a person's name.</comment>
+  </data>
+  <data name="Path_Lan" xml:space="preserve">
+    <value>Local network ({0})</value>
+    <comment>{0} is an address.</comment>
+  </data>
+  <data name="Path_Direct" xml:space="preserve">
+    <value>Direct ({0})</value>
+    <comment>{0} is an address.</comment>
+  </data>
+  <data name="Path_Relayed" xml:space="preserve">
+    <value>Relayed</value>
+  </data>
+  <data name="Path_RelayedVia" xml:space="preserve">
+    <value>Relayed through {0}</value>
+    <comment>{0} is a person's name.</comment>
+  </data>
+  <data name="Member_Left" xml:space="preserve">
+    <value>{0}: {1} left the network.</value>
+    <comment>{0} is a network name, {1} a person's name.</comment>
+  </data>
+  <data name="Member_Learned" xml:space="preserve">
+    <value>{0}: {1} ({2}) is a member, according to {3}.</value>
+    <comment>{0} is a network name, {1} and {3} are people's names, {2} an IP address.</comment>
+  </data>
+  <data name="Member_AddressMoved" xml:space="preserve">
+    <value>{0}: the address {1} was already taken by another member. This computer now uses {2}.</value>
+    <comment>{0} is a network name, {1} and {2} are IP addresses.</comment>
+  </data>
+  <data name="Peer_HandshakeFailed" xml:space="preserve">
+    <value>A handshake with {0} could not be started: {1}</value>
+    <comment>{0} is a person's name, {1} an error message.</comment>
+  </data>
+  <data name="Config_SkippedNetwork" xml:space="preserve">
+    <value>The saved network “{0}” was skipped: {1}</value>
+    <comment>{0} is a network name, {1} an error message.</comment>
+  </data>
+  <data name="Config_BadPort" xml:space="preserve">
+    <value>The saved UDP port {0} is out of range, so {1} is used.</value>
+    <comment>{0} and {1} are port numbers.</comment>
+  </data>
+  <data name="Config_Undecryptable" xml:space="preserve">
+    <value>The settings file could not be decrypted ({0}). It may belong to another Windows account. A backup was saved as {1}, and the settings were not overwritten.</value>
+    <comment>{0} is an error message, {1} a file path.</comment>
+  </data>
+  <data name="Config_Unreadable" xml:space="preserve">
+    <value>The settings file could not be read ({0}). A copy was saved as {1}, and default settings are used.</value>
+    <comment>{0} is an error message, {1} a file path.</comment>
+  </data>
+  <data name="Udp_BadPort" xml:space="preserve">
+    <value>The UDP port {0} is invalid, so a random port is used instead.</value>
+    <comment>{0} is a port number.</comment>
+  </data>
+  <data name="Udp_PortInUse" xml:space="preserve">
+    <value>The UDP port {0} is in use, so a random port is used instead.</value>
+    <comment>{0} is a port number.</comment>
+  </data>
+  <data name="Udp_Stopped" xml:space="preserve">
+    <value>The UDP socket stopped: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Udp_ReceiveError" xml:space="preserve">
+    <value>UDP receive error: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Udp_PacketError" xml:space="preserve">
+    <value>Error while handling a packet: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Tunnel_LoadFailed" xml:space="preserve">
+    <value>wintun.dll could not be loaded: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Tunnel_ExportsFailed" xml:space="preserve">
+    <value>The functions of wintun.dll could not be found: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Tunnel_NeedsAdmin" xml:space="preserve">
+    <value>Creating the virtual adapter requires administrator rights. ChainMail must be run as administrator.</value>
+  </data>
+  <data name="Tunnel_CreateFailed" xml:space="preserve">
+    <value>The virtual adapter could not be created (Windows error {0}).</value>
+    <comment>{0} is a number.</comment>
+  </data>
+  <data name="Tunnel_ConfigureFailed" xml:space="preserve">
+    <value>The MTU and metric of the virtual adapter could not be set (Windows error {0}).</value>
+    <comment>{0} is a number.</comment>
+  </data>
+  <data name="Tunnel_SessionFailed" xml:space="preserve">
+    <value>The virtual adapter session could not be started (Windows error {0}).</value>
+    <comment>{0} is a number.</comment>
+  </data>
+  <data name="Tunnel_Up" xml:space="preserve">
+    <value>The virtual adapter “{0}” is running (Wintun {1}).</value>
+    <comment>{0} is an adapter name, {1} a version number.</comment>
+  </data>
+  <data name="Tunnel_AssignFailed" xml:space="preserve">
+    <value>The address {0} could not be assigned to the adapter (Windows error {1}).</value>
+    <comment>{0} is an address range, {1} a number.</comment>
+  </data>
+  <data name="Tunnel_RemoveFailed" xml:space="preserve">
+    <value>The address {0} could not be removed from the adapter (Windows error {1}).</value>
+    <comment>{0} is an IP address, {1} a number.</comment>
+  </data>
+  <data name="Tunnel_ForwardError" xml:space="preserve">
+    <value>Error while forwarding a packet from the adapter: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Tunnel_WaitFailed" xml:space="preserve">
+    <value>Waiting on the virtual adapter failed (Windows error {0}).</value>
+    <comment>{0} is a number.</comment>
+  </data>
+  <data name="Tunnel_Stopped" xml:space="preserve">
+    <value>The virtual adapter stopped (Windows error {0}).</value>
+    <comment>{0} is a number.</comment>
+  </data>
+  <data name="Tunnel_HashFailed" xml:space="preserve">
+    <value>wintun.dll failed its integrity check (SHA-256).</value>
+  </data>
+  <data name="Profile_NoGuid" xml:space="preserve">
+    <value>The ChainMail adapter could not be marked as a private network because its identifier is missing.</value>
+  </data>
+  <data name="Profile_Done" xml:space="preserve">
+    <value>The ChainMail adapter was marked as a private network, so applications on this computer can accept connections from members.</value>
+  </data>
+  <data name="Profile_Failed" xml:space="preserve">
+    <value>The ChainMail adapter could not be set to private: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Profile_FailedFirewall" xml:space="preserve">
+    <value>The ChainMail adapter could not be marked as a private network{0}. Windows Firewall may block games hosted on this computer.</value>
+    <comment>{0} is empty or a technical code in parentheses, with a leading space.</comment>
+  </data>
+</root>

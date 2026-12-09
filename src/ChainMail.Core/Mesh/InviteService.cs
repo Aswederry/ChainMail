@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using ChainMail.Core.Buffers;
@@ -75,7 +76,7 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
         {
             if (!ctx.Networks.TryGetValue(networkId, out MeshNetwork? network) || network.IsJoining)
             {
-                throw new InvalidOperationException("You can only invite people to a network you're in.");
+                throw new InvalidOperationException(CoreStrings.Invite_NotMember);
             }
         }
 
@@ -85,7 +86,7 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
         {
             if (!ctx.Networks.TryGetValue(networkId, out MeshNetwork? network) || network.IsJoining)
             {
-                throw new InvalidOperationException("You left that network.");
+                throw new InvalidOperationException(CoreStrings.Invite_Left);
             }
 
             Span<byte> idBytes = stackalloc byte[8];
@@ -111,14 +112,14 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
 
             if (candidates.Length == 0)
             {
-                ctx.Log.Warn("This invite has no addresses in it; the other person won't be able to reach you.");
+                ctx.Log.Warn(CoreStrings.Invite_NoAddresses);
             }
             else if (!candidates.Any(c => !c.IsPrivate))
             {
-                ctx.Log.Warn("Couldn't find this PC's public address, so the invite only works on your local network.");
+                ctx.Log.Warn(CoreStrings.Invite_LocalOnly);
             }
 
-            ctx.Log.Info($"{network.Name}: created an invite (valid {ctx.Timings.InviteLifetime.TotalMinutes:0} minutes).");
+            ctx.Log.Info(Loc.F(CoreStrings.Invite_Created, network.Name, (int)ctx.Timings.InviteLifetime.TotalMinutes));
             return new InviteCode
             {
                 NetworkId = network.Id,
@@ -141,25 +142,25 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
     {
         if (!ReplyCode.TryPeekInviteId(replyText, out ulong inviteId))
         {
-            throw new FormatException("That doesn't look like a ChainMail reply code.");
+            throw new FormatException(CoreStrings.Invite_NotReply);
         }
 
         lock (ctx.Sync)
         {
             if (!_invites.TryGetValue(inviteId, out PendingInvite? invite) || invite.IsExpired)
             {
-                throw new InvalidOperationException("That reply doesn't match an open invite from this PC. Create a new invite and try again.");
+                throw new InvalidOperationException(CoreStrings.Invite_NoOpenInvite);
             }
 
             if (invite.UsedBy is not null)
             {
-                throw new InvalidOperationException("Someone already joined with this invite. Create a new one.");
+                throw new InvalidOperationException(CoreStrings.Invite_Used);
             }
 
             ReplyCode reply = ReplyCode.Decode(replyText, invite.Secret);
             if (reply.InviteId != invite.InviteId || reply.JoinerId == ctx.Me)
             {
-                throw new FormatException("The reply code doesn't match this invite.");
+                throw new FormatException(CoreStrings.Code_ReplyMismatch);
             }
 
             IPv4Endpoint[] validCandidates = ctx.FilterValidCandidates(reply.Candidates);
@@ -171,7 +172,7 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
             invite.PunchUntil = now + ctx.Timings.InvitePunchDurationMs;
             invite.NextPunch = now;
             Punch(invite);
-            ctx.Log.Info($"{invite.Network.Name}: connecting to {(cleanName.Length > 0 ? cleanName : reply.JoinerId.ToShortString())} ({string.Join(", ", validCandidates)})...");
+            ctx.Log.Info(Loc.F(CoreStrings.Invite_Connecting, invite.Network.Name, cleanName.Length > 0 ? cleanName : reply.JoinerId.ToShortString(), string.Join(", ", validCandidates)));
             joinerId = reply.JoinerId;
             return cleanName;
         }
@@ -256,7 +257,7 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
 
         peer.WelcomePending = null;
         RemoveInvite(invite.InviteId);
-        ctx.Log.Info($"{peer.Network.Name}: {Log.SanitizeText(peer.DisplayName)} joined as {ctx.Describe(peer.Record.VirtualIp)}.");
+        ctx.Log.Info(Loc.F(CoreStrings.Invite_Joined, peer.Network.Name, Log.SanitizeText(peer.DisplayName), ctx.Describe(peer.Record.VirtualIp)));
         // Now that the joiner has exited IsJoining, send our full signed Roster and Neighbors immediately.
         ctx.Gossip.OnPeerConnected(peer);
         if (peer.Record.IsSigned)
@@ -389,7 +390,7 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
 
                 if (invite.IsExpired || peer.WelcomeAttempts >= ctx.Timings.WelcomeMaxAttempts)
                 {
-                    ctx.Log.Warn($"{network.Name}: {Log.SanitizeText(peer.DisplayName)} never confirmed joining.");
+                    ctx.Log.Warn(Loc.F(CoreStrings.Invite_NotConfirmed, network.Name, Log.SanitizeText(peer.DisplayName)));
                     peer.WelcomePending = null;
                     if (_invites.Remove(invite.InviteId))
                     {

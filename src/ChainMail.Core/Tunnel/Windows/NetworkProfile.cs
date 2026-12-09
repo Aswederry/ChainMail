@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Runtime.InteropServices;
 using ChainMail.Core.Diagnostics;
 
@@ -34,7 +35,7 @@ internal static partial class NetworkProfile
     {
         if (adapterGuid == Guid.Empty)
         {
-            log.Warn("Couldn't mark the ChainMail adapter as a private network (missing adapter GUID).");
+            log.Warn(CoreStrings.Profile_NoGuid);
             return;
         }
 
@@ -48,7 +49,7 @@ internal static partial class NetworkProfile
                 await Task.Delay(2000, cancellationToken).ConfigureAwait(false);
                 if (TrySetPrivateOnce(adapterGuid, out lastHResult))
                 {
-                    log.Info("Marked the ChainMail adapter as a private network so games can accept connections.");
+                    log.Info(CoreStrings.Profile_Done);
                     return;
                 }
             }
@@ -58,13 +59,13 @@ internal static partial class NetworkProfile
             }
             catch (Exception ex)
             {
-                log.Warn($"Couldn't set the ChainMail adapter to private: {ex.Message}");
+                log.Warn(Loc.F(CoreStrings.Profile_Failed, ex.Message));
                 return;
             }
         }
 
         string detail = lastHResult != 0 ? $" (HRESULT 0x{lastHResult:X8})" : "";
-        log.Warn($"Couldn't mark the ChainMail adapter as a private network{detail}; games hosting on this PC may be blocked by Windows Firewall.");
+        log.Warn(Loc.F(CoreStrings.Profile_FailedFirewall, detail));
     }
 
     /// <summary>

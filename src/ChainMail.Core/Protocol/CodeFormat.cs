@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
@@ -34,18 +35,18 @@ internal static class CodeFormat
     {
         if (text is null)
         {
-            throw new FormatException($"That doesn't look like a ChainMail {what} (it should start with \"{prefix}\").");
+            throw new FormatException(Loc.F(CoreStrings.Code_WrongStart, what, prefix));
         }
 
         if (text.Length > MaxInputLength)
         {
-            throw new FormatException($"The {what} is too long.");
+            throw new FormatException(Loc.F(CoreStrings.Code_TooLong, what));
         }
 
         string cleaned = Clean(text);
         if (!cleaned.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
         {
-            throw new FormatException($"That doesn't look like a ChainMail {what} (it should start with \"{prefix}\").");
+            throw new FormatException(Loc.F(CoreStrings.Code_WrongStart, what, prefix));
         }
 
         byte[] data;
@@ -55,14 +56,14 @@ internal static class CodeFormat
         }
         catch (FormatException)
         {
-            throw new FormatException($"The {what} is damaged. Copy it again, all of it.");
+            throw new FormatException(Loc.F(CoreStrings.Code_Damaged, what));
         }
 
         try
         {
             if (data.Length <= ChecksumSize)
             {
-                throw new FormatException($"The {what} is incomplete. Copy it again, all of it.");
+                throw new FormatException(Loc.F(CoreStrings.Code_Incomplete, what));
             }
 
             ReadOnlySpan<byte> payload = data.AsSpan(0, data.Length - ChecksumSize);
@@ -70,7 +71,7 @@ internal static class CodeFormat
             SHA256.HashData(payload, hash);
             if (!hash[..ChecksumSize].SequenceEqual(data.AsSpan(data.Length - ChecksumSize)))
             {
-                throw new FormatException($"The {what} is damaged or incomplete. Copy it again, all of it.");
+                throw new FormatException(Loc.F(CoreStrings.Code_DamagedOrIncomplete, what));
             }
 
             return payload.ToArray();

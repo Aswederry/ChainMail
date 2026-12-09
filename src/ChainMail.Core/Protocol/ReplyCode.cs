@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
@@ -61,7 +62,7 @@ public sealed class ReplyCode
         byte[] payload;
         try
         {
-            payload = CodeFormat.Decode(Prefix, text, "reply code");
+            payload = CodeFormat.Decode(Prefix, text, CoreStrings.Code_Reply);
         }
         catch (FormatException)
         {
@@ -95,13 +96,13 @@ public sealed class ReplyCode
     {
         if (inviteSecret.Length != InviteCode.SecretSize)
         {
-            throw new FormatException("The reply code could not be verified.");
+            throw new FormatException(CoreStrings.Code_ReplyUnverified);
         }
 
-        byte[] payload = CodeFormat.Decode(Prefix, text, "reply code");
+        byte[] payload = CodeFormat.Decode(Prefix, text, CoreStrings.Code_Reply);
         if (payload.Length <= MacSize)
         {
-            throw new FormatException("The reply code is damaged.");
+            throw new FormatException(CoreStrings.Code_ReplyDamaged);
         }
 
         ReadOnlySpan<byte> body = payload.AsSpan(0, payload.Length - MacSize);
@@ -110,13 +111,13 @@ public sealed class ReplyCode
         ComputeMac(inviteSecret, body, expectedMac);
         if (!CryptographicOperations.FixedTimeEquals(expectedMac, providedMac))
         {
-            throw new FormatException("The reply code doesn't match this invite.");
+            throw new FormatException(CoreStrings.Code_ReplyMismatch);
         }
 
         var r = new SpanReader(body);
         if (r.U8() != Version)
         {
-            throw new FormatException("This reply code was made by a different version of ChainMail.");
+            throw new FormatException(CoreStrings.Code_ReplyVersion);
         }
 
         var code = new ReplyCode
@@ -129,7 +130,7 @@ public sealed class ReplyCode
 
         if (!r.Ok || r.Remaining != 0 || code.JoinerId.IsEmpty)
         {
-            throw new FormatException("The reply code is damaged.");
+            throw new FormatException(CoreStrings.Code_ReplyDamaged);
         }
 
         return code;

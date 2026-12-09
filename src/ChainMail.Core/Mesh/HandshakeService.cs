@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using ChainMail.Core.Buffers;
@@ -81,7 +82,7 @@ internal sealed class HandshakeService(MeshContext ctx) : IDisposable
         {
             state?.Dispose();
             ctx.Sessions.ReleaseIndex(index);
-            ctx.Log.Warn($"Can't start a handshake with {peer.DisplayName}: {ex.Message}");
+            ctx.Log.Warn(Loc.F(CoreStrings.Peer_HandshakeFailed, peer.DisplayName, ex.Message));
             return;
         }
 

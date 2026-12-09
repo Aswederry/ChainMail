@@ -1,3 +1,4 @@
+using ChainMail.Core.Resources;
 using System.Runtime.CompilerServices;
 using ChainMail.Core.Model;
 using ChainMail.Core.Net;
@@ -128,7 +129,7 @@ internal sealed class Peer
         }
 
         endpointText = endpoint.ToString();
-        string text = endpoint.IsPrivate ? $"LAN ({endpointText})" : $"Direct ({endpointText})";
+        string text = Loc.F(endpoint.IsPrivate ? CoreStrings.Path_Lan : CoreStrings.Path_Direct, endpointText);
         _cachedDirectPacked = packed;
         _cachedDirectPathText = text;
         _cachedDirectEndpointText = endpointText;
@@ -139,7 +140,7 @@ internal sealed class Peer
     {
         if (relay is null)
         {
-            return "Relayed";
+            return CoreStrings.Path_Relayed;
         }
 
         string relayName = relay.DisplayName;
@@ -148,7 +149,7 @@ internal sealed class Peer
             return cached;
         }
 
-        string text = $"Relayed via {relayName}";
+        string text = Loc.F(CoreStrings.Path_RelayedVia, relayName);
         _cachedRelayPeer = relay;
         _cachedRelayName = relayName;
         _cachedRelayPathText = text;
