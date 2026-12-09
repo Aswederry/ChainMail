@@ -161,7 +161,13 @@
                                        FontWeight="SemiBold" VerticalAlignment="Center" />
                   <TextBlock Text="{x:Static r:Strings.Main_Range}" Classes="muted" VerticalAlignment="Center" />
                   <TextBlock Text="{Binding SelectedNetwork.Subnet, FallbackValue=''}" Classes="muted" VerticalAlignment="Center" />
+                  <TextBlock Text="{x:Static r:Strings.Main_Role}" Classes="muted" VerticalAlignment="Center" Margin="8,0,0,0" />
+                  <TextBlock Text="{Binding SelectedNetwork.MyRoleText, FallbackValue=''}" VerticalAlignment="Center" />
                 </StackPanel>
+                <CheckBox IsChecked="{Binding SelectedNetwork.InvitesAdminsOnly, FallbackValue=False}"
+                          IsVisible="{Binding SelectedNetwork.IsAdmin, FallbackValue=False}" IsEnabled="{Binding CanUseNetwork}">
+                  <TextBlock Text="{x:Static r:Strings.Main_InvitesAdminsOnly}" />
+                </CheckBox>
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
                 <ToggleSwitch IsChecked="{Binding SelectedNetwork.IsOn, FallbackValue=True}" IsEnabled="{Binding CanUseNetwork}"
@@ -197,13 +203,20 @@
                             <MenuItem Header="{x:Static r:Strings.Member_CopyAddress}" Command="{Binding CopyIpCommand}" />
                             <MenuItem Header="{x:Static r:Strings.Member_Ping}" Command="{Binding PingCommand}" />
                             <MenuItem Header="{x:Static r:Strings.Member_Browse}" Command="{Binding BrowseCommand}" />
+                            <Separator IsVisible="{Binding CanManage}" />
+                            <MenuItem Header="{x:Static r:Strings.Member_MakeAdmin}" Command="{Binding MakeAdminCommand}" IsVisible="{Binding CanMakeAdmin}" />
+                            <MenuItem Header="{x:Static r:Strings.Member_DropAdmin}" Command="{Binding DropAdminCommand}" IsVisible="{Binding CanDropAdmin}" />
+                            <MenuItem Header="{x:Static r:Strings.Member_Remove}" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}" />
                           </ContextMenu>
                         </Border.ContextMenu>
                         <StackPanel Spacing="6">
                         <Grid ColumnDefinitions="24,2*,140,3*,70">
                           <Ellipse Width="10" Height="10" Fill="{Binding StatusBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" />
                           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding RoleText}" Classes="muted small" VerticalAlignment="Center" IsVisible="{Binding HasRole}" />
+                            </StackPanel>
                             <TextBlock Text="{Binding StatusText}" Classes="muted small" />
                           </StackPanel>
                           <SelectableTextBlock Grid.Column="2" Text="{Binding VirtualIp}" FontFamily="{StaticResource CmMonoFont}" VerticalAlignment="Center" />

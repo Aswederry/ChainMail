@@ -105,6 +105,19 @@ internal sealed class NodeHost : IDisposable
         }
     }
 
+    /// <summary>Networks this computer was removed from since the last call: (network name, removed by).</summary>
+    public List<(string Network, string By)> TakeRemovals()
+    {
+        try
+        {
+            return _node?.TakeRemovals() ?? [];
+        }
+        catch (ObjectDisposedException)
+        {
+            return [];
+        }
+    }
+
     public NodeSnapshot GetSnapshot()
     {
         if (_node is { } node)

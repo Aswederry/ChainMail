@@ -110,6 +110,11 @@ internal sealed class MemberPresenceWatcher : IDisposable
             }
         }
 
+        foreach ((string network, string by) in _host.TakeRemovals())
+        {
+            Changed?.Invoke(Strings.Presence_RemovedTitle, Loc.F(Strings.Presence_Removed, by, network), false);
+        }
+
         if (came.Count > 0)
         {
             Changed?.Invoke(came.Count == 1 ? Strings.Presence_OnlineTitle : Strings.Presence_OnlineTitleMany, Summarize(came, Strings.Presence_OnlineOne, Strings.Presence_OnlineFew, Strings.Presence_OnlineMany), true);

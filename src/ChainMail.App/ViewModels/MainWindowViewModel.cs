@@ -271,7 +271,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             if (item is null)
             {
-                item = new NetworkViewModel(network.Id, CopyAsync, SetNetworkOn);
+                item = new NetworkViewModel(network.Id, CopyAsync, SetNetworkOn, ManageMember, SetInvitesAdminsOnly);
                 Networks.Insert(Math.Min(i, Networks.Count), item);
             }
 
@@ -355,7 +355,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private bool CanUseSelectedNetwork() => CanUseNetwork && SelectedNetwork is not null;
 
-    private bool CanInvite() => CanUseSelectedNetwork() && SelectedNetwork!.IsOn;
+    private bool CanInvite() => CanUseSelectedNetwork() && SelectedNetwork!.IsOn && SelectedNetwork.CanInvite;
 
     [RelayCommand(CanExecute = nameof(CanInvite))]
     private void Invite()
@@ -384,6 +384,40 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 Node.LeaveNetwork(network.Id);
                 Refresh();
             }));
+    }
+
+    private void ManageMember(NetworkViewModel network, MemberViewModel member, MemberCommand command)
+    {
+        if (command == MemberCommand.Remove)
+        {
+            OpenDialog(new ConfirmDialogViewModel(
+                this,
+                Loc.F(Strings.Remove_Title, member.Name, network.Name),
+                Loc.F(Strings.Remove_Text, member.Name),
+                Strings.Remove_Button,
+                () => RunNodeAction(() => Node.RemoveMember(network.Id, member.Id))));
+            return;
+        }
+
+        RunNodeAction(() => Node.SetAdmin(network.Id, member.Id, command == MemberCommand.MakeAdmin));
+    }
+
+    private void SetInvitesAdminsOnly(NetworkId id, bool adminsOnly) => RunNodeAction(() => Node.SetInvitesAdminsOnly(id, adminsOnly));
+
+    /// <summary>Runs a change on the node; a refusal (no longer allowed, network switched off) goes to the log.</summary>
+    private void RunNodeAction(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (InvalidOperationException ex)
+        {
+            Log.Warn(ex.Message);
+        }
+
+        Refresh();
+        InviteCommand.NotifyCanExecuteChanged();
     }
 
     private void SetNetworkOn(NetworkId id, bool on)

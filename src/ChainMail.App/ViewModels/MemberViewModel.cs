@@ -8,8 +8,67 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace ChainMail.App.ViewModels;
 
-public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>> copy) : ObservableObject
+/// <summary>What an owner or admin can do to another member.</summary>
+public enum MemberCommand
 {
+    MakeAdmin,
+    DropAdmin,
+    Remove,
+}
+
+public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>> copy, Action<MemberViewModel, MemberCommand> manage) : ObservableObject
+{
+    /// <summary>"Owner" or "Admin"; null for an ordinary member.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRole))]
+    private string? _roleText;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanManage))]
+    private bool _canMakeAdmin;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanManage))]
+    private bool _canDropAdmin;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanManage))]
+    private bool _canRemove;
+
+    public bool HasRole => RoleText is not null;
+
+    /// <summary>Whether the menu shows any management item (and the line above them).</summary>
+    public bool CanManage => CanMakeAdmin || CanDropAdmin || CanRemove;
+
+    /// <summary>
+    /// Sets what this computer may do to the member, mirroring the policy rules: in an owned network
+    /// the owner manages admins and removes anyone, admins remove ordinary members; in a network from
+    /// before 0.4 admins are all equal.
+    /// </summary>
+    public void SetPermissions(MemberRole role, MemberRole myRole, bool hasOwner, bool networkOn)
+    {
+        RoleText = role switch
+        {
+            MemberRole.Owner => Strings.Role_Owner,
+            MemberRole.Admin => Strings.Role_Admin,
+            _ => null,
+        };
+        bool manageAdmins = networkOn && (hasOwner ? myRole == MemberRole.Owner : myRole != MemberRole.Member);
+        CanMakeAdmin = manageAdmins && role == MemberRole.Member;
+        CanDropAdmin = manageAdmins && role == MemberRole.Admin;
+        CanRemove = networkOn && myRole != MemberRole.Member && role != MemberRole.Owner &&
+                    (!hasOwner || myRole == MemberRole.Owner || role == MemberRole.Member);
+    }
+
+    [RelayCommand]
+    private void MakeAdmin() => manage(this, MemberCommand.MakeAdmin);
+
+    [RelayCommand]
+    private void DropAdmin() => manage(this, MemberCommand.DropAdmin);
+
+    [RelayCommand]
+    private void Remove() => manage(this, MemberCommand.Remove);
+
     private static readonly IBrush DirectBrush = new SolidColorBrush(Color.Parse("#3DD68C"));
     private static readonly IBrush RelayedBrush = new SolidColorBrush(Color.Parse("#F2C94C"));
     private static readonly IBrush ConnectingBrush = new SolidColorBrush(Color.Parse("#5AA9E6"));

@@ -3,12 +3,45 @@ using System.Collections.ObjectModel;
 using ChainMail.Core.Mesh;
 using ChainMail.Core.Model;
 using ChainMail.Core.Net;
+using ChainMail.Core.Protocol;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace ChainMail.App.ViewModels;
 
-public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bool>> copy, Action<NetworkId, bool> setOn) : ObservableObject
+public sealed partial class NetworkViewModel(
+    NetworkId id,
+    Func<string?, Task<bool>> copy,
+    Action<NetworkId, bool> setOn,
+    Action<NetworkViewModel, MemberViewModel, MemberCommand> manage,
+    Action<NetworkId, bool> setInvitesAdminsOnly) : ObservableObject
 {
+    private bool _invitesAdminsOnly;
+
+    /// <summary>This computer's role, as text.</summary>
+    [ObservableProperty]
+    private string _myRoleText = "";
+
+    [ObservableProperty]
+    private bool _isAdmin;
+
+    [ObservableProperty]
+    private bool _canInvite = true;
+
+    /// <summary>Admins-only invites. Setting it changes the network's policy; snapshots only report.</summary>
+    public bool InvitesAdminsOnly
+    {
+        get => _invitesAdminsOnly;
+        set
+        {
+            if (_invitesAdminsOnly != value)
+            {
+                _invitesAdminsOnly = value;
+                OnPropertyChanged();
+                setInvitesAdminsOnly(Id, value);
+            }
+        }
+    }
+
     private bool _isOn = true;
 
     [ObservableProperty]
@@ -71,6 +104,19 @@ public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bo
         MyIp = snapshot.MyIp;
         Subnet = snapshot.Subnet;
         IsJoining = snapshot.IsJoining;
+        IsAdmin = snapshot.IsAdmin;
+        CanInvite = snapshot.CanInvite;
+        MyRoleText = snapshot.MyRole switch
+        {
+            MemberRole.Owner => Strings.Role_Owner,
+            MemberRole.Admin => Strings.Role_Admin,
+            _ => Strings.Role_Member,
+        };
+        if (_invitesAdminsOnly != snapshot.InvitesAdminsOnly)
+        {
+            _invitesAdminsOnly = snapshot.InvitesAdminsOnly;
+            OnPropertyChanged(nameof(InvitesAdminsOnly));
+        }
         OverlapWarning = snapshot.Overlap is not { } local
             ? null
             : local.IsInside(SubnetBaseOf(snapshot.Subnet), 16)
@@ -134,7 +180,7 @@ public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bo
             MemberViewModel item;
             if (existing < 0)
             {
-                item = new MemberViewModel(member.Id, copy);
+                item = new MemberViewModel(member.Id, copy, (m, command) => manage(this, m, command));
                 Members.Insert(i, item);
             }
             else
@@ -147,6 +193,7 @@ public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bo
             }
 
             item.Update(member);
+            item.SetPermissions(member.Role, snapshot.MyRole, snapshot.HasOwner, snapshot.IsOn);
         }
 
         bool hasMembers = Members.Count > 0;

@@ -796,4 +796,47 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
     <value>The address range of this network lies within the local network {0} on the adapter “{1}”. Devices of that local network whose addresses fall within {2} cannot be reached while this network is on.</value>
     <comment>{0} and {2} are address ranges such as 10.0.0.0/8, {1} a network adapter name.</comment>
   </data>
+  <data name="Role_Owner" xml:space="preserve">
+    <value>Owner</value>
+  </data>
+  <data name="Role_Admin" xml:space="preserve">
+    <value>Admin</value>
+  </data>
+  <data name="Role_Member" xml:space="preserve">
+    <value>Member</value>
+  </data>
+  <data name="Remove_Title" xml:space="preserve">
+    <value>Remove {0} from “{1}”?</value>
+    <comment>{0} is a person's name, {1} a network name.</comment>
+  </data>
+  <data name="Remove_Text" xml:space="preserve">
+    <value>{0} is disconnected and cannot return without a new invite from an admin. The network key is changed at the same time; members whose ChainMail is older than 0.4 are disconnected until they update.</value>
+    <comment>{0} is a person's name.</comment>
+  </data>
+  <data name="Remove_Button" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Presence_RemovedTitle" xml:space="preserve">
+    <value>Removed from a network</value>
+  </data>
+  <data name="Presence_Removed" xml:space="preserve">
+    <value>{0} removed this computer from “{1}”.</value>
+    <comment>{0} is a person's name, {1} a network name.</comment>
+  </data>
+  <data name="Member_MakeAdmin" xml:space="preserve">
+    <value>Make admin</value>
+  </data>
+  <data name="Member_DropAdmin" xml:space="preserve">
+    <value>Remove as admin</value>
+  </data>
+  <data name="Member_Remove" xml:space="preserve">
+    <value>Remove from network…</value>
+  </data>
+  <data name="Main_Role" xml:space="preserve">
+    <value>Role</value>
+    <comment>Label before this computer's role in the network: Owner, Admin or Member.</comment>
+  </data>
+  <data name="Main_InvitesAdminsOnly" xml:space="preserve">
+    <value>Only admins can invite</value>
+  </data>
 </root>
