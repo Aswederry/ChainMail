@@ -270,7 +270,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             if (item is null)
             {
-                item = new NetworkViewModel(network.Id);
+                item = new NetworkViewModel(network.Id, CopyAsync);
                 Networks.Insert(Math.Min(i, Networks.Count), item);
             }
 

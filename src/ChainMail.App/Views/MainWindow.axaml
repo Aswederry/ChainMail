@@ -182,6 +182,13 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:MemberViewModel">
                       <Border Classes="card">
+                        <Border.ContextMenu>
+                          <ContextMenu>
+                            <MenuItem Header="Copy IP address" Command="{Binding CopyIpCommand}" />
+                            <MenuItem Header="Ping" Command="{Binding PingCommand}" />
+                            <MenuItem Header="Browse shared folders" Command="{Binding BrowseCommand}" />
+                          </ContextMenu>
+                        </Border.ContextMenu>
                         <StackPanel Spacing="6">
                         <Grid ColumnDefinitions="24,2*,140,3*,70">
                           <Ellipse Width="10" Height="10" Fill="{Binding StatusBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" />

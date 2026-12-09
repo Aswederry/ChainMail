@@ -3,10 +3,11 @@ using ChainMail.Core.Mesh;
 using ChainMail.Core.Model;
 using ChainMail.Core.Protocol;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace ChainMail.App.ViewModels;
 
-public sealed partial class MemberViewModel(NodeId id) : ObservableObject
+public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>> copy) : ObservableObject
 {
     private static readonly IBrush DirectBrush = new SolidColorBrush(Color.Parse("#3DD68C"));
     private static readonly IBrush RelayedBrush = new SolidColorBrush(Color.Parse("#F2C94C"));
@@ -108,4 +109,13 @@ public sealed partial class MemberViewModel(NodeId id) : ObservableObject
         < 1024L * 1024 * 1024 => $"{bytes / (1024.0 * 1024):0.#} MB",
         _ => $"{bytes / (1024.0 * 1024 * 1024):0.##} GB",
     };
+
+    [RelayCommand]
+    private Task CopyIp() => copy(VirtualIp);
+
+    [RelayCommand]
+    private void Ping() => MemberActions.Ping(VirtualIp);
+
+    [RelayCommand]
+    private void Browse() => MemberActions.Browse(VirtualIp);
 }

@@ -5,7 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace ChainMail.App.ViewModels;
 
-public sealed partial class NetworkViewModel(NetworkId id) : ObservableObject
+public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bool>> copy) : ObservableObject
 {
     [ObservableProperty]
     private string _name = "";
@@ -91,7 +91,7 @@ public sealed partial class NetworkViewModel(NetworkId id) : ObservableObject
             MemberViewModel item;
             if (existing < 0)
             {
-                item = new MemberViewModel(member.Id);
+                item = new MemberViewModel(member.Id, copy);
                 Members.Insert(i, item);
             }
             else
