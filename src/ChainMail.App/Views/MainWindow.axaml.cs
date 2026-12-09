@@ -17,7 +17,8 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Set once the tray icon exists; without it, hiding the window would lose it.</summary>
-    internal bool CanHideToTray { get; set; }
+    /// <summary>Whether a tray icon exists to bring the window back from.</summary>
+    internal Func<bool> CanHideToTray { get; set; } = static () => false;
 
     /// <summary>Brings the window back from the tray (or the taskbar) to the front.</summary>
     public void ShowFromTray()
@@ -41,7 +42,7 @@ public partial class MainWindow : Window
             {
                 _restoreState = WindowState;
             }
-            else if (CanHideToTray && DataContext is MainWindowViewModel { Preferences.MinimizeToTray: true })
+            else if (CanHideToTray() && DataContext is MainWindowViewModel { Preferences.MinimizeToTray: true })
             {
                 // Hide after the minimize finishes, so Windows doesn't animate a window that's already gone.
                 Dispatcher.UIThread.Post(Hide);

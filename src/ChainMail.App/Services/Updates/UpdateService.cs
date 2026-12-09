@@ -1,8 +1,10 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
+using ChainMail.App.Services.Integration;
 using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Protocol;
 using ChainMail.Core.Updates;
@@ -19,9 +21,13 @@ internal sealed record AvailableUpdate(ReleaseManifest Manifest, Version Version
 /// </summary>
 internal sealed class UpdateService : IDisposable
 {
+    /// <summary>Passed (with the old copy's process ID) to the copy started by an update or install.</summary>
     public const string UpdatedArgument = "--updated";
+
     private const string Repository = "Aswederry/ChainMail";
     private static readonly Uri LatestRelease = new($"https://api.github.com/repos/{Repository}/releases/latest");
+    private static readonly TimeSpan CheckTimeout = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(15);
     private readonly HttpClient _http;
 
     public UpdateService()
@@ -33,25 +39,39 @@ internal sealed class UpdateService : IDisposable
             ConnectTimeout = TimeSpan.FromSeconds(15),
             AutomaticDecompression = DecompressionMethods.None,
         };
-        _http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(5) };
+
+        // Overall limits come from per-operation cancellation; this one only covers response headers.
+        _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ChainMail-Updater", ProtocolInfo.AppVersion));
     }
 
     public static Version CurrentVersion { get; } = ReleaseManifest.ParseVersion(ProtocolInfo.AppVersion) ?? new Version(0, 0, 0);
 
+    /// <summary>
+    /// The exe that updates replace: the protected Program Files copy whenever this process may
+    /// write there (so an elevated process never swaps files in a folder like Downloads), otherwise
+    /// the running exe.
+    /// </summary>
+    private static string TargetExe =>
+        AppInstall.CanInstall ? AppInstall.ExePath : Environment.ProcessPath ?? throw new UpdateException("Couldn't find ChainMail.exe.");
+
     /// <summary>The newest signed release if it's newer than this copy; null if up to date.</summary>
     public async Task<AvailableUpdate?> CheckAsync(CancellationToken cancellationToken)
     {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(CheckTimeout);
+        CancellationToken token = timeout.Token;
+
         using var request = new HttpRequestMessage(HttpMethod.Get, LatestRelease);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-        using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             throw new UpdateException("No published releases were found.");
         }
 
         response.EnsureSuccessStatusCode();
-        byte[] body = await ReadLimitedAsync(response, 1024 * 1024, cancellationToken).ConfigureAwait(false);
+        byte[] body = await ReadLimitedAsync(response, 1024 * 1024, token).ConfigureAwait(false);
 
         var assets = new Dictionary<string, (Uri Url, long Size)>(StringComparer.OrdinalIgnoreCase);
         using (JsonDocument release = JsonDocument.Parse(body))
@@ -60,9 +80,10 @@ internal sealed class UpdateService : IDisposable
             {
                 string? name = asset.GetProperty("name").GetString();
                 string? url = asset.GetProperty("browser_download_url").GetString();
-                if (name is not null && Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && uri.Scheme == Uri.UriSchemeHttps)
+                if (name is not null && asset.GetProperty("size").TryGetInt64(out long size) &&
+                    Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && uri.Scheme == Uri.UriSchemeHttps)
                 {
-                    assets[name] = (uri, asset.GetProperty("size").GetInt64());
+                    assets[name] = (uri, size);
                 }
             }
         }
@@ -73,8 +94,8 @@ internal sealed class UpdateService : IDisposable
             throw new UpdateException("The latest release isn't signed, so it can't be installed automatically.");
         }
 
-        byte[] manifestJson = await DownloadSmallAsync(manifestAsset.Url, 16 * 1024, cancellationToken).ConfigureAwait(false);
-        byte[] signature = await DownloadSmallAsync(signatureAsset.Url, 1024, cancellationToken).ConfigureAwait(false);
+        byte[] manifestJson = await DownloadSmallAsync(manifestAsset.Url, 16 * 1024, token).ConfigureAwait(false);
+        byte[] signature = await DownloadSmallAsync(signatureAsset.Url, 1024, token).ConfigureAwait(false);
         ReleaseManifest manifest = ReleaseManifest.Verify(manifestJson, System.Text.Encoding.ASCII.GetString(signature), ReleaseKey.PublicKey);
 
         Version version = ReleaseManifest.ParseVersion(manifest.Version)!;
@@ -92,113 +113,226 @@ internal sealed class UpdateService : IDisposable
     }
 
     /// <summary>
-    /// Downloads and verifies the update, puts it in place of the running exe, and starts it.
-    /// The caller must exit right after this returns; the new copy waits for that.
+    /// Downloads the update next to the exe it will replace and checks it against the signed
+    /// description. Returns the downloaded file for <see cref="SwapAndStart"/>.
     /// </summary>
-    public async Task InstallAsync(AvailableUpdate update, IProgress<double>? progress, bool startHidden, CancellationToken cancellationToken)
+    public async Task<string> DownloadAsync(AvailableUpdate update, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        string exePath = Environment.ProcessPath ?? throw new UpdateException("Couldn't find ChainMail.exe.");
-        string download = exePath + ".download";
-        string old = exePath + ".old";
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(DownloadTimeout);
+        CancellationToken token = timeout.Token;
 
-        await DownloadExeAsync(update, download, progress, cancellationToken).ConfigureAwait(false);
+        string target = TargetExe;
+        string download = target + ".download";
+        if (target == AppInstall.ExePath)
+        {
+            Win32Security.EnsureNoReparsePoints(AppInstall.Directory, rejectUnc: true);
+            Directory.CreateDirectory(AppInstall.Directory);
+        }
 
-        TryDelete(old);
-        File.Move(exePath, old); // Windows lets a running exe be renamed, just not overwritten.
+        TryDelete(download);
+        bool verified = false;
         try
         {
-            File.Move(download, exePath);
+            using HttpResponseMessage response = await _http.GetAsync(update.ExeUrl, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            EnsureHttps(response);
+
+            long expected = update.Manifest.Size;
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            await using (Stream source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
+            await using (var file = new FileStream(download, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            {
+                byte[] buffer = new byte[81920];
+                long total = 0;
+                int read;
+                while ((read = await source.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
+                {
+                    total += read;
+                    if (total > expected)
+                    {
+                        break;
+                    }
+
+                    hash.AppendData(buffer, 0, read);
+                    await file.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
+                    progress?.Report((double)total / expected);
+                }
+
+                if (total != expected)
+                {
+                    throw new UpdateException("The download didn't have the expected size.");
+                }
+            }
+
+            if (Convert.ToHexString(hash.GetHashAndReset()) != update.Manifest.Sha256)
+            {
+                throw new UpdateException("The download doesn't match the signed release, so it wasn't installed.");
+            }
+
+            verified = true;
+            return download;
         }
-        catch
+        finally
         {
-            File.Move(old, exePath);
-            throw;
+            if (!verified)
+            {
+                TryDelete(download);
+            }
         }
+    }
+
+    /// <summary>
+    /// Puts a downloaded update in place and starts it; the caller must exit right after. Runs to the
+    /// end once started (no cancellation), so quitting can't leave ChainMail.exe missing.
+    /// </summary>
+    public static void SwapAndStart(AvailableUpdate update, string download, bool startHidden)
+    {
+        string target = TargetExe;
+        string old = target + ".old";
+        bool hadTarget = File.Exists(target);
 
         try
         {
-            // Hold the file so nothing can swap it between this last check and starting it.
-            using var locked = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (locked.Length != update.Manifest.Size || ReleaseManifest.HashFile(locked) != update.Manifest.Sha256)
+            TryDelete(old);
+            if (hadTarget)
             {
-                throw new UpdateException("The installed update didn't match its signature.");
+                File.Move(target, old); // Windows lets a running exe be renamed, just not overwritten.
             }
 
-            var start = new ProcessStartInfo(exePath) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exePath)! };
-            start.ArgumentList.Add(UpdatedArgument);
-            if (startHidden)
+            try
             {
-                start.ArgumentList.Add(Integration.StartupTask.TrayArgument);
+                File.Move(download, target);
+            }
+            catch (Exception ex)
+            {
+                Restore(target, old, hadTarget, ex);
+                throw;
             }
 
-            using Process? started = Process.Start(start);
-            if (started is null)
+            try
             {
-                throw new UpdateException("Couldn't start the updated ChainMail.");
+                // Hold the file so nothing can swap it between this last check and starting it.
+                using var locked = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (locked.Length != update.Manifest.Size || ReleaseManifest.HashFile(locked) != update.Manifest.Sha256)
+                {
+                    throw new UpdateException("The installed update didn't match its signature.");
+                }
+
+                Start(target, startHidden);
+            }
+            catch (Exception ex)
+            {
+                TryDelete(target);
+                Restore(target, old, hadTarget, ex);
+                throw;
             }
         }
-        catch
+        finally
         {
-            TryDelete(exePath);
-            File.Move(old, exePath);
-            throw;
+            TryDelete(download);
+        }
+
+        if (target == AppInstall.ExePath && AppInstall.CanInstall)
+        {
+            try
+            {
+                AppInstall.Register(); // the version shown in Windows' Apps list
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                Log.Warn($"Couldn't update the Apps list entry: {ex.Message}");
+            }
         }
 
         Log.Info($"Updated to ChainMail {update.Manifest.Version}; restarting.");
     }
 
-    /// <summary>Deletes what an earlier update left behind (the previous exe can't be deleted while it runs).</summary>
+    /// <summary>
+    /// Called when a copy started by an update fails during startup: puts the previous version back
+    /// and starts it. Returns whether it did.
+    /// </summary>
+    public static bool TryRollBack(string[] args)
+    {
+        if (Array.IndexOf(args, UpdatedArgument) < 0 || Environment.ProcessPath is not { } exePath)
+        {
+            return false;
+        }
+
+        string old = exePath + ".old";
+        if (!File.Exists(old))
+        {
+            return false;
+        }
+
+        try
+        {
+            string failed = exePath + ".failed";
+            TryDelete(failed);
+            File.Move(exePath, failed); // the running (broken) exe can be renamed
+            File.Move(old, exePath);
+            Start(exePath, args.Contains(StartupTask.TrayArgument));
+            Log.Warn("The update didn't start, so the previous version was put back.");
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or UpdateException)
+        {
+            Log.Error($"Couldn't put the previous version back: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Deletes what an earlier update left behind. Call once this copy has started properly: until
+    /// then the previous version is kept for <see cref="TryRollBack"/>.
+    /// </summary>
     public static void CleanUpLeftovers()
     {
-        if (Environment.ProcessPath is { } exePath)
+        foreach (string? exePath in new[] { Environment.ProcessPath, AppInstall.CanInstall ? AppInstall.ExePath : null })
         {
-            TryDelete(exePath + ".old");
-            TryDelete(exePath + ".download");
+            if (exePath is not null)
+            {
+                TryDelete(exePath + ".old");
+                TryDelete(exePath + ".download");
+                TryDelete(exePath + ".failed");
+            }
         }
     }
 
     public void Dispose() => _http.Dispose();
 
-    private async Task DownloadExeAsync(AvailableUpdate update, string target, IProgress<double>? progress, CancellationToken cancellationToken)
+    private static void Start(string exePath, bool hidden)
     {
-        TryDelete(target);
-        using HttpResponseMessage response = await _http.GetAsync(update.ExeUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        EnsureHttps(response);
-
-        long expected = update.Manifest.Size;
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        await using (Stream source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
-        await using (var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+        var start = new ProcessStartInfo(exePath) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exePath)! };
+        start.ArgumentList.Add(UpdatedArgument);
+        start.ArgumentList.Add(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+        if (hidden)
         {
-            byte[] buffer = new byte[81920];
-            long total = 0;
-            int read;
-            while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                total += read;
-                if (total > expected)
-                {
-                    break;
-                }
-
-                hash.AppendData(buffer, 0, read);
-                await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                progress?.Report((double)total / expected);
-            }
-
-            if (total != expected)
-            {
-                file.Close();
-                TryDelete(target);
-                throw new UpdateException("The download didn't have the expected size.");
-            }
+            start.ArgumentList.Add(StartupTask.TrayArgument);
         }
 
-        if (Convert.ToHexString(hash.GetHashAndReset()) != update.Manifest.Sha256)
+        using Process? started = Process.Start(start);
+        if (started is null)
         {
-            TryDelete(target);
-            throw new UpdateException("The download doesn't match the signed release, so it wasn't installed.");
+            throw new UpdateException("Couldn't start the updated ChainMail.");
+        }
+    }
+
+    /// <summary>Puts the previous exe back after a failed swap, logging (not throwing) if that fails too.</summary>
+    private static void Restore(string target, string old, bool hadTarget, Exception cause)
+    {
+        if (!hadTarget)
+        {
+            return;
+        }
+
+        try
+        {
+            File.Move(old, target, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"Update failed ({cause.Message}) and the previous version couldn't be put back: {ex.Message}. It's in {old}.");
         }
     }
 
@@ -212,6 +346,11 @@ internal sealed class UpdateService : IDisposable
 
     private static async Task<byte[]> ReadLimitedAsync(HttpResponseMessage response, int maxBytes, CancellationToken cancellationToken)
     {
+        if (response.Content.Headers.ContentLength > maxBytes)
+        {
+            throw new UpdateException("A release file was larger than expected.");
+        }
+
         await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var buffer = new MemoryStream();
         byte[] chunk = new byte[8192];

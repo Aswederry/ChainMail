@@ -22,6 +22,11 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
     private const uint WmCommand = 0x0111;
     private const uint WmNull = 0x0000;
     private const uint WmContextMenu = 0x007B;
+    private const uint WmTimer = 0x0113;
+    private const uint MsgFltAllow = 1;
+    private const nuint RetryTimerId = 1;
+    private const uint RetryIntervalMs = 2000;
+    private const int MaxAddRetries = 60; // two minutes: the taskbar can appear late at sign-in
     private const uint WmLButtonUp = 0x0202;
     private const uint NinSelect = 0x0400;
     private const uint NinKeySelect = 0x0401;
@@ -44,6 +49,7 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
     private nint _icon;
     private string _tooltip = "ChainMail";
     private bool _added;
+    private int _addRetries;
     private Action? _pendingBalloonClick;
     private TrayMenuItem[] _menu = [];
 
@@ -80,8 +86,21 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
             throw new InvalidOperationException($"Couldn't create the tray icon window (Windows error {Marshal.GetLastPInvokeError()}).");
         }
 
+        // ChainMail runs elevated, and Windows doesn't deliver Explorer's (lower-integrity) broadcasts
+        // to elevated windows unless asked; without this the icon is lost when Explorer restarts.
+        if (s_taskbarCreated != 0)
+        {
+            ChangeWindowMessageFilterEx(_window, s_taskbarCreated, MsgFltAllow, null);
+        }
+
         Add();
     }
+
+    /// <summary>Whether the icon is in the notification area (it can be missing for a while at sign-in).</summary>
+    public bool IsAdded => _added;
+
+    /// <summary>Raised when the icon couldn't be added after retrying, so there's no tray to hide in.</summary>
+    public event Action? Unavailable;
 
     /// <summary>Left click (or Enter on the focused icon).</summary>
     public event Action? Clicked;
@@ -114,6 +133,11 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
 
     public void Dispose()
     {
+        if (_window != 0)
+        {
+            KillTimer(_window, RetryTimerId);
+        }
+
         if (_added)
         {
             NotifyIconData data = NewData(0);
@@ -133,9 +157,40 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
     {
         NotifyIconData data = NewData(NifMessage | NifIcon | NifTip | NifShowTip);
         data.CallbackMessage = CallbackMessage;
-        _added = Shell_NotifyIconW(NimAdd, &data);
+
+        // After TaskbarCreated the icon may still exist (DPI or taskbar changes), so try updating it first.
+        bool ok = (_added && Shell_NotifyIconW(NimModify, &data)) || Shell_NotifyIconW(NimAdd, &data);
+        if (!ok)
+        {
+            // The taskbar isn't there yet (early at sign-in): keep trying for a while.
+            SetTimer(_window, RetryTimerId, RetryIntervalMs, 0);
+            return;
+        }
+
+        _added = true;
         data.TimeoutOrVersion = NotifyIconVersion4;
         Shell_NotifyIconW(NimSetVersion, &data);
+    }
+
+    private void OnRetryTimer()
+    {
+        if (_added)
+        {
+            KillTimer(_window, RetryTimerId);
+            return;
+        }
+
+        Add();
+        if (_added)
+        {
+            KillTimer(_window, RetryTimerId);
+        }
+        else if (++_addRetries >= MaxAddRetries)
+        {
+            KillTimer(_window, RetryTimerId);
+            Core.Diagnostics.Log.Warn("Couldn't add the notification-area icon.");
+            Unavailable?.Invoke();
+        }
     }
 
     private NotifyIconData NewData(uint flags)
@@ -163,19 +218,16 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
     {
         switch (notification)
         {
-            case NinSelect or NinKeySelect or WmLButtonUp:
+            case NinSelect or NinKeySelect: // version 4 sends these after WM_LBUTTONUP; handling both would fire twice
                 Clicked?.Invoke();
                 break;
             case WmContextMenu:
                 ShowMenu(x, y);
                 break;
             case NinBalloonUserClick:
-                Action? click = _pendingBalloonClick;
-                _pendingBalloonClick = null;
-                click?.Invoke();
-                break;
-            case NinBalloonTimeout or NinBalloonHide:
-                _pendingBalloonClick = null;
+                // Kept until the next notification: it can also be clicked later in the notification
+                // center, and a replaced balloon's hide event arrives after the new one is set.
+                _pendingBalloonClick?.Invoke();
                 break;
         }
     }
@@ -236,6 +288,12 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
                 if (message == s_taskbarCreated && s_taskbarCreated != 0)
                 {
                     current.Add(); // Explorer restarted.
+                    return 0;
+                }
+
+                if (message == WmTimer && wParam == RetryTimerId)
+                {
+                    current.OnRetryTimer();
                     return 0;
                 }
             }
@@ -325,6 +383,17 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetForegroundWindow(nint window);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ChangeWindowMessageFilterEx(nint window, uint message, uint action, void* changeFilterStruct);
+
+    [LibraryImport("user32.dll")]
+    private static partial nuint SetTimer(nint window, nuint id, uint elapseMs, nint timerProc);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool KillTimer(nint window, nuint id);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

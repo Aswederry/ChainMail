@@ -30,8 +30,14 @@ internal static class AppInstall
     public static bool IsRunningInstalledCopy =>
         Environment.ProcessPath is { } path && string.Equals(Path.GetFullPath(path), ExePath, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Copies the running exe into Program Files unless an identical copy is already there.</summary>
-    public static void EnsureCurrent()
+    private static readonly Lock CopyGate = new();
+
+    /// <summary>
+    /// Copies the running exe into Program Files unless an identical copy is already there. Never
+    /// replaces a newer (or unreadable) installed copy; with <paramref name="onlyIfNewer"/>, only a
+    /// strictly older one, so a dev build of the same version doesn't replace a release.
+    /// </summary>
+    public static void EnsureCurrent(bool onlyIfNewer = false)
     {
         if (!CanInstall)
         {
@@ -43,12 +49,27 @@ internal static class AppInstall
             return;
         }
 
-        string source = Environment.ProcessPath ?? throw new InvalidOperationException("Couldn't find ChainMail.exe.");
-        if (InstalledVersion is { } installed && installed > RunningVersion)
+        lock (CopyGate)
         {
-            // Never replace a newer install with an older download.
-            Log.Info($"Kept the installed ChainMail {ProtocolInfo.Format(installed)}, which is newer than this copy.");
-            return;
+            CopyRunningExe(onlyIfNewer);
+        }
+    }
+
+    private static void CopyRunningExe(bool onlyIfNewer)
+    {
+        string source = Environment.ProcessPath ?? throw new InvalidOperationException("Couldn't find ChainMail.exe.");
+        if (File.Exists(ExePath))
+        {
+            Version? installed = InstalledVersion;
+            if (installed is null || installed > RunningVersion || (onlyIfNewer && installed >= RunningVersion))
+            {
+                if (installed is null || installed > RunningVersion)
+                {
+                    Log.Info($"Kept the installed ChainMail {(installed is null ? "" : ProtocolInfo.Format(installed) + " ")}instead of replacing it with this {ProtocolInfo.Format(RunningVersion)}.");
+                }
+
+                return;
+            }
         }
 
         Win32Security.EnsureNoReparsePoints(Directory, rejectUnc: true);
@@ -75,11 +96,27 @@ internal static class AppInstall
         Log.Info($"Installed ChainMail to {ExePath}.");
     }
 
-    /// <summary>The installed copy's version, or null if there's none.</summary>
-    public static Version? InstalledVersion =>
-        File.Exists(ExePath) && Version.TryParse(FileVersionInfo.GetVersionInfo(ExePath).FileVersion, out Version? version) ? version : null;
+    /// <summary>The installed copy's version, or null if there's none or it can't be read.</summary>
+    public static Version? InstalledVersion => File.Exists(ExePath) ? ReadVersion(ExePath) : null;
 
-    private static Version RunningVersion { get; } = typeof(AppInstall).Assembly.GetName().Version ?? new Version(0, 0, 0, 0);
+    /// <summary>Compared the same way as <see cref="InstalledVersion"/>: from the exe's version resource.</summary>
+    private static Version RunningVersion { get; } =
+        (Environment.ProcessPath is { } path ? ReadVersion(path) : null) ?? new Version(0, 0, 0);
+
+    private static Version? ReadVersion(string exePath)
+    {
+        try
+        {
+            FileVersionInfo info = FileVersionInfo.GetVersionInfo(exePath);
+            return info.FileMajorPart == 0 && info.FileMinorPart == 0 && info.FileBuildPart == 0
+                ? null
+                : new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart);
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Whether ChainMail is listed in Windows' Apps list (Settings > Apps > Installed apps).</summary>
     public static bool IsRegistered
@@ -107,6 +144,7 @@ internal static class AppInstall
     {
         var start = new ProcessStartInfo(ExePath) { UseShellExecute = false, WorkingDirectory = Directory };
         start.ArgumentList.Add(Updates.UpdateService.UpdatedArgument); // waits for this copy to exit
+        start.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (hidden)
         {
             start.ArgumentList.Add(StartupTask.TrayArgument);
@@ -153,7 +191,7 @@ internal static class AppInstall
             {
                 if (!IsRunningInstalledCopy)
                 {
-                    EnsureCurrent();
+                    EnsureCurrent(onlyIfNewer: true);
                 }
 
                 if (IsRegistered)

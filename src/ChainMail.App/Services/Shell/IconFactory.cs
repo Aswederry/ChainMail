@@ -90,7 +90,12 @@ internal static unsafe partial class IconFactory
         try
         {
             Marshal.Copy(pixels, 0, (nint)bits, pixels.Length);
-            mask = CreateBitmap(size, size, 1, 1, null);
+            byte[] maskBits = new byte[((size + 15) / 16) * 2 * size]; // all zero: the alpha channel decides
+            fixed (byte* maskPointer = maskBits)
+            {
+                mask = CreateBitmap(size, size, 1, 1, maskPointer);
+            }
+
             var info = new IconInfo { IsIcon = 1, Mask = mask, Color = color };
             nint icon = CreateIconIndirect(&info);
             return icon != 0 ? icon : throw new InvalidOperationException("Couldn't create the icon.");

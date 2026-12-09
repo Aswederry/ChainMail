@@ -27,10 +27,16 @@ internal static class Program
         try
         {
             instance = new Mutex(initiallyOwned: true, AppPaths.InstanceMutexName, out bool isFirst);
-            if (!isFirst && args.Contains(Services.Updates.UpdateService.UpdatedArgument))
+            int handoffIndex = Array.IndexOf(args, Services.Updates.UpdateService.UpdatedArgument);
+            if (!isFirst && handoffIndex >= 0)
             {
-                // Started by an update: the previous copy is on its way out.
-                isFirst = WaitForPreviousCopy(instance);
+                // Started by an update or install: the previous copy is on its way out.
+                isFirst = WaitForPreviousCopy(instance, handoffIndex + 1 < args.Length ? args[handoffIndex + 1] : null);
+                if (!isFirst)
+                {
+                    instance.Dispose();
+                    return 1; // it never exited; it's still the running copy
+                }
             }
 
             if (!isFirst && args.Contains(Services.Integration.AppInstall.UninstallArgument))
@@ -86,6 +92,11 @@ internal static class Program
             catch (Exception ex)
             {
                 Log.Error($"Couldn't unpack native libraries: {ex}");
+                if (Services.Updates.UpdateService.TryRollBack(args))
+                {
+                    return 2;
+                }
+
                 NativeDialogs.ShowError("ChainMail", $"ChainMail couldn't unpack its components to {AppPaths.NativeDirectory}.\n\n{ex.Message}");
                 return 2;
             }
@@ -104,17 +115,35 @@ internal static class Program
             catch (Exception ex)
             {
                 Log.Error($"ChainMail stopped because of an error: {ex}");
+                if (Services.Updates.UpdateService.TryRollBack(args))
+                {
+                    return 4;
+                }
+
                 NativeDialogs.ShowError("ChainMail", $"ChainMail stopped because of an error:\n\n{ex.Message}\n\nDetails are in {AppPaths.LogFile}");
                 return 4;
             }
         }
     }
 
-    private static bool WaitForPreviousCopy(Mutex instance)
+    private static bool WaitForPreviousCopy(Mutex instance, string? processIdText)
     {
+        if (int.TryParse(processIdText, out int processId))
+        {
+            try
+            {
+                using var previous = System.Diagnostics.Process.GetProcessById(processId);
+                previous.WaitForExit(TimeSpan.FromMinutes(2)); // turning off the adapter can take a while
+            }
+            catch (ArgumentException)
+            {
+                // Already gone.
+            }
+        }
+
         try
         {
-            return instance.WaitOne(TimeSpan.FromSeconds(30));
+            return instance.WaitOne(TimeSpan.FromSeconds(processIdText is null ? 60 : 10));
         }
         catch (AbandonedMutexException)
         {

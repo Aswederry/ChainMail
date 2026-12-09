@@ -4,7 +4,7 @@ using ChainMail.Core.Diagnostics;
 namespace ChainMail.App.Services.Integration;
 
 /// <summary>Removes ChainMail when chosen in Windows' Apps list (it runs "ChainMail.exe --uninstall").</summary>
-internal static class Uninstaller
+internal static partial class Uninstaller
 {
     public static int Run()
     {
@@ -33,7 +33,6 @@ internal static class Uninstaller
                 File.Delete(StartMenuShortcut.ShortcutPath);
             }
         });
-        Try(problems, "the Apps list entry", AppInstall.Unregister);
         Try(problems, "extracted helper files", () => DeleteDirectory(AppPaths.NativeBaseDirectory));
         if (deleteData)
         {
@@ -41,20 +40,33 @@ internal static class Uninstaller
             Try(problems, "your data", () => DeleteDirectory(AppPaths.Root));
         }
 
-        Try(problems, "the program files", RemoveProgramFolderAfterExit);
+        bool programFilesReady = Try(problems, "the program files", DeleteProgramFilesExceptSelf);
+
+        // Last, so a failed uninstall can be retried from the Apps list.
+        if (programFilesReady)
+        {
+            Try(problems, "the Apps list entry", AppInstall.Unregister);
+        }
 
         if (problems.Count > 0)
         {
             NativeDialogs.ShowError("Uninstall ChainMail", $"ChainMail was removed, but these couldn't be:\n\n• {string.Join("\n• ", problems)}");
-            return 3;
+        }
+        else
+        {
+            NativeDialogs.ShowInfo("Uninstall ChainMail", "ChainMail was removed.");
         }
 
-        NativeDialogs.ShowInfo("Uninstall ChainMail", "ChainMail was removed.");
-        return 0;
+        // After the dialog, which can stay open for any length of time.
+        if (programFilesReady)
+        {
+            Try(problems, "ChainMail.exe", DeleteSelfAfterExit);
+        }
+
+        return problems.Count > 0 ? 3 : 0;
     }
 
-    /// <summary>The running exe can't delete itself, so a short-lived cmd.exe does it once we exit.</summary>
-    private static void RemoveProgramFolderAfterExit()
+    private static void DeleteProgramFilesExceptSelf()
     {
         if (!Directory.Exists(AppInstall.Directory))
         {
@@ -69,42 +81,79 @@ internal static class Uninstaller
                 File.Delete(file);
             }
         }
+    }
 
-        string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+    /// <summary>
+    /// The running exe can't delete itself, so a hidden cmd.exe keeps trying for about 30 seconds
+    /// after we exit, then removes the folder. In case that fails, Windows also deletes both at the
+    /// next restart.
+    /// </summary>
+    private static void DeleteSelfAfterExit()
+    {
+        string exe = AppInstall.ExePath;
+        string folder = AppInstall.Directory;
+        if (!File.Exists(exe))
+        {
+            return;
+        }
+
+        MoveFileExW(exe, null, MoveFileDelayUntilReboot);
+        MoveFileExW(folder, null, MoveFileDelayUntilReboot);
+
         string ping = Path.Combine(Environment.SystemDirectory, "PING.EXE");
-        var start = new ProcessStartInfo(cmd)
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             WorkingDirectory = Environment.SystemDirectory,
-        };
 
-        // /d skips AutoRun; the ping is a ~3 s wait that needs no console (timeout.exe does).
-        start.ArgumentList.Add("/d");
-        start.ArgumentList.Add("/c");
-        start.ArgumentList.Add($"\"\"{ping}\" -n 4 127.0.0.1 >nul & del /f /q \"{AppInstall.ExePath}\" & rmdir \"{AppInstall.Directory}\"\"");
+            // Not ArgumentList: its \" escaping means nothing to cmd. /s strips just the outer quotes.
+            // /d skips AutoRun. Ping is a 1 s wait that, unlike timeout.exe, needs no console.
+            Arguments = $"/d /s /c \"for /l %i in (1,1,30) do @(if exist \"{exe}\" (del /f /q \"{exe}\" >nul 2>&1 & \"{ping}\" -n 2 127.0.0.1 >nul) else (rmdir \"{folder}\" >nul 2>&1 & exit /b 0))\"",
+        };
         using Process? process = Process.Start(start);
     }
 
     private static void DeleteDirectory(string path)
     {
-        if (Directory.Exists(path))
+        if (!Directory.Exists(path))
         {
-            Win32Security.EnsureNoReparsePoints(path, rejectUnc: true);
-            Directory.Delete(path, recursive: true);
+            return;
+        }
+
+        Win32Security.EnsureNoReparsePoints(path, rejectUnc: true);
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(path, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 5)
+            {
+                Thread.Sleep(300); // the log writer may still be finishing a line
+            }
         }
     }
 
-    private static void Try(List<string> problems, string what, Action action)
+    private const uint MoveFileDelayUntilReboot = 0x4;
+
+    [System.Runtime.InteropServices.LibraryImport("kernel32.dll", StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf16)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static partial bool MoveFileExW(string existing, string? replacement, uint flags);
+
+    private static bool Try(List<string> problems, string what, Action action)
     {
         try
         {
             action();
+            return true;
         }
         catch (Exception ex)
         {
             Log.Warn($"Uninstall: couldn't remove {what}: {ex.Message}");
             problems.Add($"{what} ({ex.Message})");
+            return false;
         }
     }
 }

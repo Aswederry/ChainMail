@@ -43,7 +43,17 @@ if ($Sign) {
     if (Test-Path $release) { Remove-Item -Recurse -Force $release }
     New-Item -ItemType Directory -Force $release | Out-Null
     Copy-Item (Join-Path $staging 'ChainMail.exe') (Join-Path $release 'ChainMail.exe')
-    dotnet run --project (Join-Path $root 'tools\ChainMail.ReleaseTool') -c Release -- sign (Join-Path $release 'ChainMail.exe') $release
+
+    # Signing with any key but the one built into the app would make every install reject the update.
+    $tool = Join-Path $root 'tools\ChainMail.ReleaseTool'
+    $publicKey = dotnet run --project $tool -c Release -- public-key | Select-Object -Last 1
+    if ($LASTEXITCODE -ne 0 -or -not $publicKey) { throw 'Could not read the release key.' }
+    $embedded = Get-Content (Join-Path $root 'src\ChainMail.App\Services\Updates\ReleaseKey.cs') -Raw
+    if (-not $embedded.Contains("`"$($publicKey.Trim())`"")) {
+        throw "The release key on this PC doesn't match the public key in ReleaseKey.cs."
+    }
+
+    dotnet run --project $tool -c Release -- sign (Join-Path $release 'ChainMail.exe') $release
     if ($LASTEXITCODE -ne 0) { throw "Signing failed with exit code $LASTEXITCODE." }
     $version = (Get-Content (Join-Path $release 'release.json') -Raw | ConvertFrom-Json).version
     Write-Host ""

@@ -16,10 +16,21 @@ internal sealed class TrayIconController : IDisposable
     public TrayIconController(MainWindowViewModel viewModel, Action showWindow, Action quit)
     {
         _viewModel = viewModel;
-        _onIcon = IconFactory.CreateSmall(dimmed: false);
-        _offIcon = IconFactory.CreateSmall(dimmed: true);
-        _largeIcon = IconFactory.CreateLarge();
-        _icon = new NotifyIcon(_offIcon, "ChainMail");
+        try
+        {
+            _onIcon = IconFactory.CreateSmall(dimmed: false);
+            _offIcon = IconFactory.CreateSmall(dimmed: true);
+            _largeIcon = IconFactory.CreateLarge();
+            _icon = new NotifyIcon(_offIcon, "ChainMail");
+        }
+        catch
+        {
+            IconFactory.Destroy(_onIcon);
+            IconFactory.Destroy(_offIcon);
+            IconFactory.Destroy(_largeIcon);
+            throw;
+        }
+
         _icon.Clicked += showWindow;
         _icon.MenuProvider = () =>
         [
@@ -31,6 +42,16 @@ internal sealed class TrayIconController : IDisposable
 
         _viewModel.PropertyChanged += OnViewModelChanged;
         Update();
+    }
+
+    /// <summary>Whether there's a tray icon to hide the window behind.</summary>
+    public bool IsAvailable => _icon.IsAdded;
+
+    /// <summary>The icon couldn't be added, even after retrying.</summary>
+    public event Action? Unavailable
+    {
+        add => _icon.Unavailable += value;
+        remove => _icon.Unavailable -= value;
     }
 
     /// <summary>A Windows notification from the tray icon; <paramref name="onClick"/> runs if it's clicked.</summary>

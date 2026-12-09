@@ -17,13 +17,17 @@ namespace ChainMail.App.ViewModels;
 internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
 {
     private static readonly TimeSpan FirstCheckDelay = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan TimerInterval = TimeSpan.FromHours(1);
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(12);
+    private static readonly TimeSpan ShutdownWait = TimeSpan.FromSeconds(15);
 
     private readonly AppPreferences _preferences;
     private readonly UpdateService _service = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly DispatcherTimer _timer;
+    private DateTime _lastCheck = DateTime.MinValue;
     private string? _notifiedVersion;
+    private Task? _swap;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUpdate), nameof(UpdateText))]
@@ -35,7 +39,15 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
     private bool _isBusy;
 
     [ObservableProperty]
+    private bool _isDownloading;
+
+    /// <summary>Result of the last check or update attempt (Settings and the update bar).</summary>
+    [ObservableProperty]
     private string? _status;
+
+    /// <summary>Result of the last install attempt (install bar).</summary>
+    [ObservableProperty]
+    private string? _installStatus;
 
     [ObservableProperty]
     private double _progress;
@@ -50,12 +62,11 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
         ExitForRestart = exitForRestart;
         IsWindowHidden = isWindowHidden;
         _installOfferDismissed = preferences.InstallOfferDismissed;
-        UpdateService.CleanUpLeftovers();
         _timer = new DispatcherTimer { Interval = FirstCheckDelay };
         _timer.Tick += (_, _) =>
         {
-            _timer.Interval = CheckInterval;
-            if (_preferences.CheckForUpdates)
+            _timer.Interval = TimerInterval;
+            if (_preferences.CheckForUpdates && DateTime.UtcNow - _lastCheck >= CheckInterval)
             {
                 _ = CheckAsync(manual: false);
             }
@@ -83,6 +94,9 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
 
     private bool CanInstallUpdate() => !IsBusy && Available is not null;
 
+    /// <summary>This copy started properly, so what a previous update kept for rolling back can go.</summary>
+    public static void OnStartedSuccessfully() => _ = Task.Run(UpdateService.CleanUpLeftovers);
+
     [RelayCommand(CanExecute = nameof(CanAct))]
     private Task CheckNow() => CheckAsync(manual: true);
 
@@ -94,6 +108,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
         }
 
         IsBusy = true;
+        _lastCheck = DateTime.UtcNow;
         if (manual)
         {
             Status = "Checking for updates…";
@@ -105,11 +120,18 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
             Available = update;
             if (update is null)
             {
-                Status = manual ? $"ChainMail {CurrentVersion} is the latest version." : null;
+                if (manual)
+                {
+                    Status = $"ChainMail {CurrentVersion} is the latest version.";
+                }
             }
             else
             {
-                Status = null;
+                if (manual)
+                {
+                    Status = null;
+                }
+
                 Log.Info($"ChainMail {update.Manifest.Version} is available.");
                 if (!manual && _notifiedVersion != update.Manifest.Version)
                 {
@@ -118,8 +140,9 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
                 }
             }
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UpdateException or CryptographicException or IOException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+        catch (Exception ex) when (!_stop.IsCancellationRequested)
         {
+            // Anything a server sends must not take the app down.
             if (ex is CryptographicException)
             {
                 Log.Warn($"Ignored an update that failed its signature check: {ex.Message}");
@@ -129,12 +152,16 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
                 Log.Info($"Update check failed: {ex.Message}");
             }
 
-            if (manual && !_stop.IsCancellationRequested)
+            if (manual)
             {
-                Status = ex is HttpRequestException or TaskCanceledException
+                Status = ex is HttpRequestException or OperationCanceledException
                     ? "Couldn't reach GitHub to check for updates."
                     : $"Couldn't check for updates: {ex.Message}";
             }
+        }
+        catch (Exception)
+        {
+            // Shutting down.
         }
         finally
         {
@@ -151,20 +178,34 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
         }
 
         IsBusy = true;
+        IsDownloading = true;
         Progress = 0;
         Status = $"Downloading ChainMail {update.Manifest.Version}…";
         var progress = new Progress<double>(value => Progress = value * 100);
-        bool hidden = IsWindowHidden();
         try
         {
-            await Task.Run(() => _service.InstallAsync(update, progress, hidden, _stop.Token));
+            string download = await Task.Run(() => _service.DownloadAsync(update, progress, _stop.Token));
+            _stop.Token.ThrowIfCancellationRequested();
+
+            // Decided now, not before the download: the window may have been hidden meanwhile.
+            bool hidden = IsWindowHidden();
+            Status = "Installing…";
+            _swap = Task.Run(() => UpdateService.SwapAndStart(update, download, hidden));
+            await _swap;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UpdateException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (!_stop.IsCancellationRequested)
         {
             Log.Warn($"Update failed: {ex.Message}");
-            Status = $"The update didn't install: {ex.Message}";
+            Status = ex is OperationCanceledException
+                ? "The download took too long. Try again later."
+                : $"The update didn't install: {ex.Message}";
+            IsDownloading = false;
             IsBusy = false;
             return;
+        }
+        catch (Exception)
+        {
+            return; // Shutting down.
         }
 
         Status = "Restarting…";
@@ -175,7 +216,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
     private async Task InstallApp()
     {
         IsBusy = true;
-        Status = null;
+        InstallStatus = "Installing…";
         try
         {
             await Task.Run(AppInstall.Install);
@@ -185,7 +226,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             Log.Warn($"Install failed: {ex}");
-            Status = $"Couldn't install ChainMail: {ex.Message}";
+            InstallStatus = $"Couldn't install ChainMail: {ex.Message}";
             IsBusy = false;
             OnPropertyChanged(nameof(ShowInstallOffer));
             return;
@@ -206,6 +247,17 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
     {
         _timer.Stop();
         _stop.Cancel();
+
+        // A swap that has begun must finish, or ChainMail.exe could be left missing.
+        try
+        {
+            _swap?.Wait(ShutdownWait);
+        }
+        catch (AggregateException)
+        {
+            // Already reported.
+        }
+
         _service.Dispose();
         _stop.Dispose();
     }

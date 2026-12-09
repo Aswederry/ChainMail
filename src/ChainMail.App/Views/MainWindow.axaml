@@ -65,7 +65,7 @@
         <Grid ColumnDefinitions="*,Auto,Auto">
           <StackPanel VerticalAlignment="Center" Spacing="2">
             <TextBlock TextWrapping="Wrap" Text="ChainMail is running from a download. Install it to get a Start menu entry, an entry in Windows' Apps list and automatic updates." />
-            <TextBlock Classes="muted small" Text="{Binding Updates.Status}" IsVisible="{Binding Updates.Status, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
+            <TextBlock Classes="muted small" Text="{Binding Updates.InstallStatus}" IsVisible="{Binding Updates.InstallStatus, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
           </StackPanel>
           <Button Grid.Column="1" Classes="accent" Content="Install" Margin="12,0,0,0" Command="{Binding Updates.InstallAppCommand}" />
           <Button Grid.Column="2" Content="Not now" Margin="8,0,0,0" Command="{Binding Updates.DismissInstallOfferCommand}" />
@@ -75,7 +75,7 @@
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel VerticalAlignment="Center" Spacing="4">
             <TextBlock TextWrapping="Wrap" Text="{Binding Updates.UpdateText}" />
-            <ProgressBar Value="{Binding Updates.Progress}" Maximum="100" IsVisible="{Binding Updates.IsBusy}" />
+            <ProgressBar Value="{Binding Updates.Progress}" Maximum="100" IsVisible="{Binding Updates.IsDownloading}" />
             <TextBlock Classes="muted small" Text="{Binding Updates.Status}" IsVisible="{Binding Updates.Status, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
           </StackPanel>
           <Button Grid.Column="1" Classes="accent" Content="Update and restart" Margin="12,0,0,0" Command="{Binding Updates.InstallUpdateCommand}" />

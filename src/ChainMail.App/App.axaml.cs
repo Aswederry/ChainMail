@@ -32,6 +32,12 @@ public partial class App : Application
             catch (Exception ex)
             {
                 Log.Error($"ChainMail couldn't start: {ex}");
+                if (Services.Updates.UpdateService.TryRollBack(desktop.Args ?? []))
+                {
+                    desktop.Shutdown(3);
+                    return;
+                }
+
                 NativeDialogs.ShowError("ChainMail", $"ChainMail couldn't start.\n\n{ex.Message}");
                 desktop.Shutdown(3);
                 return;
@@ -49,9 +55,20 @@ public partial class App : Application
 
             try
             {
-                _tray = new TrayIconController(_viewModel, ShowWindow, () => desktop.Shutdown());
-                _window.CanHideToTray = true;
-                _updates.UpdateFound += version => _tray.ShowNotification(
+                TrayIconController tray = new(_viewModel, ShowWindow, () => desktop.Shutdown());
+                _tray = tray;
+                _window.CanHideToTray = () => tray.IsAvailable;
+                tray.Unavailable += () =>
+                {
+                    // Started hidden, but there's no tray icon to come back from: show it on the taskbar.
+                    if (!_window.IsVisible)
+                    {
+                        _window.WindowState = WindowState.Minimized;
+                        desktop.MainWindow ??= _window;
+                        _window.Show();
+                    }
+                };
+                _updates.UpdateFound += version => tray.ShowNotification(
                     "ChainMail update available",
                     $"Version {version} is ready to install. Click to open ChainMail and update.",
                     ShowWindow);
@@ -67,13 +84,14 @@ public partial class App : Application
             {
                 desktop.MainWindow = _window;
             }
-            else if (!(preferences.MinimizeToTray && _window.CanHideToTray))
+            else if (!(preferences.MinimizeToTray && _tray is not null))
             {
                 _window.WindowState = WindowState.Minimized;
                 desktop.MainWindow = _window;
             }
 
             InstanceActivation.Listen(() => Dispatcher.UIThread.Post(ShowWindow));
+            UpdatesViewModel.OnStartedSuccessfully();
             AppInstall.RefreshInBackground();
             if (preferences.Enabled)
             {

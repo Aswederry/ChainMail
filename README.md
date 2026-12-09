@@ -80,10 +80,10 @@ Releases are signed with an ECDSA P-256 key that only the maintainer holds. Its 
 
 ```powershell
 dotnet run --project tools/ChainMail.ReleaseTool -- keygen          # once: creates the key
-dotnet run --project tools/ChainMail.ReleaseTool -- backup key.pem  # password-protected backup
+dotnet run --project tools/ChainMail.ReleaseTool -- backup key.pem  # copy of the key for safekeeping
 ```
 
-The key is stored in `%AppData%\ChainMail-release`, encrypted with DPAPI for the maintainer's Windows account; it's never in the repository. Losing it means installed copies can't accept updates anymore, so keep the backup and its password somewhere safe.
+The key is stored in `%AppData%\ChainMail-release`, encrypted with a passphrase that the tool asks for every time it signs, so other programs on the PC can't use it. It's never in the repository. Losing the key or its passphrase means installed copies can't accept updates anymore, so keep the backup somewhere other than this PC. (A key made by the first version of the tool is in `release-key.dpapi`; `migrate` moves it to the passphrase format.)
 
 To release: raise `<Version>` in `Directory.Build.props`, run `.\publish.ps1 -Sign`, then attach `ChainMail.exe`, `release.json` and `release.json.sig` from `dist\release` to a GitHub release tagged `v<version>`. Raise `ProtocolInfo.Version` in `src/ChainMail.Core/Protocol/ProtocolInfo.cs` when the wire format changes, and `MinCompatible` only for a breaking change.
 
