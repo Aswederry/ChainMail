@@ -133,7 +133,8 @@ internal sealed class ReceiveDispatcher(MeshContext ctx) : IDatagramHandler, IDi
             return;
         }
 
-        bool isWelcome = payload[0] == (byte)MessageKind.Welcome;
+        // Messages carrying a network key are wiped once handled.
+        bool isWelcome = payload[0] is (byte)MessageKind.Welcome or (byte)MessageKind.KeyUpdate;
         try
         {
             ctx.Control.Handle(peer, payload, origin, depth);

@@ -270,7 +270,7 @@ internal sealed class PolicyService(MeshContext ctx)
         Span<byte> buffer = Scratch.Build;
         int length = ControlMessages.WriteKeyUpdate(buffer, network.PskTag, network.Psk);
         ctx.Sender.Send(peer, buffer[..length]);
-        buffer[..length].Clear();
+        System.Security.Cryptography.CryptographicOperations.ZeroMemory(buffer[..length]);
     }
 
     public void OnKeyRequest(Peer from, ReadOnlySpan<byte> body)
