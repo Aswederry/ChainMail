@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Version>0.3.0</Version>
+    <Version>0.3.1</Version>
     <Product>ChainMail</Product>
     <Copyright>ChainMail contributors</Copyright>
   </PropertyGroup>
