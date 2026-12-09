@@ -193,6 +193,8 @@ public sealed class FileConfigStore(string path) : IConfigStore
                 Subnet = network.Subnet,
                 MyIp = network.MyIp,
                 SelfVersion = network.SelfVersion,
+                Off = network.Off,
+                Policies = new List<string>(network.Policies),
                 Members = new List<MemberConfig>(network.Members.Count),
             };
 
