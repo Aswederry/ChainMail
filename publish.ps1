@@ -1,6 +1,6 @@
-# Builds the single self-contained ChainMail.exe (NativeAOT) into dist\.
+# Builds the single self-contained ChainMail-<version>.exe (NativeAOT) into dist\.
 #   .\publish.ps1             release build; asks for administrator rights when started
-#   .\publish.ps1 -AsInvoker  dev build that starts without a UAC prompt (no virtual adapter)
+#   .\publish.ps1 -AsInvoker  dev build, ChainMail-<version>-dev.exe, that starts without a UAC prompt (no virtual adapter)
 #   .\publish.ps1 -Sign       release build plus release.json/.sig in dist\release, ready to attach
 #                             to a GitHub release (needs the release key; see tools\ChainMail.ReleaseTool)
 param([switch]$AsInvoker, [switch]$Sign)
@@ -11,6 +11,9 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $staging = Join-Path $root 'artifacts\publish'
 $dist = Join-Path $root 'dist'
+$version = (Select-Xml -Path (Join-Path $root 'Directory.Build.props') -XPath '//Version').Node.InnerText.Trim()
+if (-not $version) { throw 'No <Version> in Directory.Build.props.' }
+$exeName = "ChainMail-$version.exe"
 
 $wintunPath = Join-Path $root 'native\wintun\amd64\wintun.dll'
 $expectedWintunSha256 = 'E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE'
@@ -31,7 +34,7 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXIT
 
 # Everything the app needs is inside the exe, so it's the only file that ships.
 New-Item -ItemType Directory -Force $dist | Out-Null
-$name = if ($AsInvoker) { 'ChainMail-dev.exe' } else { 'ChainMail.exe' }
+$name = if ($AsInvoker) { "ChainMail-$version-dev.exe" } else { $exeName }
 $target = Join-Path $dist $name
 Copy-Item (Join-Path $staging 'ChainMail.exe') $target -Force
 
@@ -42,7 +45,8 @@ if ($Sign) {
     $release = Join-Path $dist 'release'
     if (Test-Path $release) { Remove-Item -Recurse -Force $release }
     New-Item -ItemType Directory -Force $release | Out-Null
-    Copy-Item (Join-Path $staging 'ChainMail.exe') (Join-Path $release 'ChainMail.exe')
+    # release.json names this file, so installed copies find it whatever it's called.
+    Copy-Item (Join-Path $staging 'ChainMail.exe') (Join-Path $release $exeName)
 
     # Signing with any key but the one built into the app would make every install reject the update.
     $tool = Join-Path $root 'tools\ChainMail.ReleaseTool'
@@ -53,10 +57,9 @@ if ($Sign) {
         throw "The release key on this PC doesn't match the public key in ReleaseKey.cs."
     }
 
-    dotnet run --project $tool -c Release -- sign (Join-Path $release 'ChainMail.exe') $release
+    dotnet run --project $tool -c Release -- sign (Join-Path $release $exeName) $release
     if ($LASTEXITCODE -ne 0) { throw "Signing failed with exit code $LASTEXITCODE." }
-    $version = (Get-Content (Join-Path $release 'release.json') -Raw | ConvertFrom-Json).version
     Write-Host ""
     Write-Host "Attach the three files in $release to a GitHub release tagged v$version, for example:"
-    Write-Host "  gh release create v$version `"$release\ChainMail.exe`" `"$release\release.json`" `"$release\release.json.sig`" --title `"ChainMail $version`""
+    Write-Host "  gh release create v$version `"$release\$exeName`" `"$release\release.json`" `"$release\release.json.sig`" --title `"ChainMail $version`""
 }

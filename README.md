@@ -95,7 +95,7 @@ Building requires the .NET 11 SDK. The release executable is produced with:
 .\publish.ps1
 ```
 
-This compiles the single self-contained executable `dist\ChainMail.exe` with NativeAOT. The native libraries embedded in it are compressed with Brotli, which requires building with the `dotnet` command-line tools; a build from Visual Studio embeds them uncompressed, producing a file about 12 MB larger. The `-AsInvoker` switch produces a development build, `dist\ChainMail-dev.exe`, which starts without a User Account Control prompt and runs without the virtual adapter.
+This compiles the single self-contained executable `dist\ChainMail-<version>.exe` with NativeAOT. The native libraries embedded in it are compressed with Brotli, which requires building with the `dotnet` command-line tools; a build from Visual Studio embeds them uncompressed, producing a file about 12 MB larger. The `-AsInvoker` switch produces a development build, `dist\ChainMail-<version>-dev.exe`, which starts without a User Account Control prompt and runs without the virtual adapter.
 
 ### Testing
 
@@ -122,7 +122,7 @@ dotnet run --project tools/ChainMail.ReleaseTool -- backup key.pem  # copies it 
 
 The key is stored in `%AppData%\ChainMail-release`, encrypted with a passphrase that the tool requests each time it signs, and is never part of the repository. Installed copies accept only updates signed with this key, so its loss would prevent them from being updated. Keys created by the first version of the tool use the older `release-key.dpapi` format and can be converted with the `migrate` command.
 
-To publish a release, the version number in `Directory.Build.props` is raised and `.\publish.ps1 -Sign` is run. The three files it places in `dist\release` (`ChainMail.exe`, `release.json` and `release.json.sig`) are then attached to a GitHub release tagged `v<version>`. The protocol version in `src/ChainMail.Core/Protocol/ProtocolInfo.cs` is raised whenever the wire format changes, and its minimum compatible version only for changes that break compatibility.
+To publish a release, the version number in `Directory.Build.props` is raised and `.\publish.ps1 -Sign` is run. The three files it places in `dist\release` (`ChainMail-<version>.exe`, `release.json` and `release.json.sig`) are then attached to a GitHub release tagged `v<version>`. The protocol version in `src/ChainMail.Core/Protocol/ProtocolInfo.cs` is raised whenever the wire format changes, and its minimum compatible version only for changes that break compatibility.
 
 ### Source layout
 
