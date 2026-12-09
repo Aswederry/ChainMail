@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Mesh;
 using ChainMail.Core.Model;
@@ -38,7 +39,7 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
     private bool _isBusy;
 
     [ObservableProperty]
-    private string _copyLabel = "Copy";
+    private string _copyLabel = Strings.Common_Copy;
 
     public bool IsEnterStep => Step == 0;
 
@@ -91,7 +92,7 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
 
             _handle = handle;
             ReplyCode = handle.ReplyCode;
-            WaitText = $"Send this reply code back to {handle.InviterName}. You'll be connected to \"{handle.NetworkName}\" as soon as they paste it.";
+            WaitText = Loc.F(Strings.Join_SendReply, handle.InviterName, handle.NetworkName);
             Step = 1;
             _ = WaitForWelcomeAsync(handle);
         }
@@ -121,7 +122,7 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
     {
         if (await Owner.CopyAsync(ReplyCode))
         {
-            CopyLabel = "Copied";
+            CopyLabel = Strings.Common_Copied;
         }
     }
 
@@ -137,7 +138,7 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
 
             Owner.ShowNetwork(id);
             string address = Owner.SelectedNetwork?.MyIp ?? "";
-            DoneText = $"You're in \"{handle.NetworkName}\". Your address there is {address}.";
+            DoneText = Loc.F(Strings.Join_Done, handle.NetworkName, address);
             Step = 2;
         }
         catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException)
@@ -150,7 +151,7 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
         }
         catch (Exception ex)
         {
-            Log.Error($"Unexpected error while joining: {ex}");
+            Log.Error(Loc.F(Strings.Join_UnexpectedError, ex));
             if (!_closed)
             {
                 Error = ex.Message;

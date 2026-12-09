@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Collections.ObjectModel;
 using ChainMail.Core.Mesh;
 using ChainMail.Core.Model;
@@ -59,10 +60,10 @@ public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bo
             _lastOnline = online;
             _lastMemberCount = snapshot.Members.Count;
             Summary = snapshot.IsJoining
-                ? "Joining..."
+                ? Strings.Network_Joining
                 : snapshot.Members.Count == 0
-                    ? $"{MyIp} · just you so far"
-                    : $"{MyIp} · {online} of {snapshot.Members.Count} online";
+                    ? Loc.F(Strings.Network_SummaryAlone, MyIp)
+                    : Loc.F(Strings.Network_Summary, MyIp, online, snapshot.Members.Count);
         }
 
         for (int i = Members.Count - 1; i >= 0; i--)

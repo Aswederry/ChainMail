@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Diagnostics;
 using ChainMail.App.Services;
 using ChainMail.App.Services.Integration;
@@ -68,9 +69,10 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         _stunServers = string.Join(Environment.NewLine, _original.StunServers);
         _preferForBroadcast = _original.PreferAdapterForBroadcast;
         _markPrivate = _original.MarkAdapterPrivate;
-        NodeIdText = owner.Host.Id == default ? "Created the first time ChainMail is turned on" : owner.Host.Id.ToString();
+        NodeIdText = owner.Host.Id == default ? Strings.Settings_NodeIdPending : owner.Host.Id.ToString();
         _minimizeToTray = owner.Preferences.MinimizeToTray;
         _checkForUpdates = owner.Preferences.CheckForUpdates;
+        _selectedLanguage = Languages.FirstOrDefault(l => l.Code == owner.Preferences.Language) ?? Languages[0];
         _notifyMemberChanges = owner.Preferences.NotifyMemberChanges;
         _inStartMenu = StartMenuShortcut.Exists;
         _ = LoadStartupStateAsync();
@@ -80,7 +82,12 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
 
     internal UpdatesViewModel Updates => Owner.Updates;
 
-    public string CurrentVersion => UpdatesViewModel.CurrentVersion;
+    public string VersionText => Loc.F(Strings.Settings_VersionText, UpdatesViewModel.CurrentVersion);
+
+    public IReadOnlyList<LanguageOption> Languages { get; } = Localization.Available();
+
+    [ObservableProperty]
+    private LanguageOption? _selectedLanguage;
 
     public string DataFolder => AppPaths.Root;
 
@@ -91,9 +98,9 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
 
     public bool CannotChangeIntegration => !CanChangeIntegration;
 
-    public string StartMenuButtonText => InStartMenu ? "Remove from Start menu" : "Add to Start menu";
+    public string StartMenuButtonText => InStartMenu ? Strings.Settings_RemoveFromStartMenu : Strings.Settings_AddToStartMenu;
 
-    public string InstallFolder => AppInstall.Directory;
+    public string InstallNote => Loc.F(Strings.Settings_InstallNote, AppInstall.Directory);
 
     private bool CanRun() => !IsWorking;
 
@@ -108,7 +115,7 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         }
         catch (Exception ex)
         {
-            Log.Warn($"Couldn't check whether ChainMail starts with Windows: {ex.Message}");
+            Log.Warn(Loc.F(Strings.Settings_StartupCheckFailed, ex.Message));
         }
     }
 
@@ -123,18 +130,18 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
             if (InStartMenu)
             {
                 await Task.Run(StartMenuShortcut.Remove);
-                IntegrationStatus = "Removed from the Start menu.";
+                IntegrationStatus = Strings.Settings_RemovedFromStartMenu;
             }
             else
             {
                 await Task.Run(StartMenuShortcut.Create);
-                IntegrationStatus = "Added to the Start menu.";
+                IntegrationStatus = Strings.Settings_AddedToStartMenu;
             }
         }
         catch (Exception ex)
         {
-            Log.Warn($"Couldn't change the Start menu shortcut: {ex}");
-            Error = $"Couldn't change the Start menu shortcut: {ex.Message}";
+            Log.Warn(Loc.F(Strings.Settings_StartMenuFailed, ex));
+            Error = Loc.F(Strings.Settings_StartMenuFailed, ex.Message);
         }
         finally
         {
@@ -150,7 +157,7 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         string portText = (UdpPort ?? "").Trim();
         if (!int.TryParse(portText, out int port) || port is < 1 or > 65535)
         {
-            Error = "The UDP port must be a number from 1 to 65535.";
+            Error = Strings.Settings_BadPort;
             return;
         }
 
@@ -163,7 +170,7 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         {
             if (!TryValidateStunServer(entry, out string normalized))
             {
-                Error = $"Invalid STUN server \"{entry}\". Use host:port (for example stun.cloudflare.com:3478).";
+                Error = Loc.F(Strings.Settings_BadStun, entry);
                 return;
             }
 
@@ -172,7 +179,7 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
                 servers.Add(normalized);
                 if (servers.Count > MaxStunServers)
                 {
-                    Error = $"You can configure at most {MaxStunServers} STUN servers.";
+                    Error = Loc.F(Strings.Settings_TooManyStun, MaxStunServers);
                     return;
                 }
             }
@@ -193,14 +200,14 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
             {
                 await Task.Run(StartWithWindows ? StartupTask.Register : StartupTask.Unregister);
                 _originalStartWithWindows = StartWithWindows;
-                Log.Info(StartWithWindows ? "ChainMail will start when you sign in to Windows." : "ChainMail won't start with Windows anymore.");
+                Log.Info(StartWithWindows ? Strings.Settings_StartupOn : Strings.Settings_StartupOff);
             }
 
             Owner.Host.UpdateSettings(updated);
         }
         catch (Exception ex)
         {
-            Log.Warn($"Couldn't save settings: {ex}");
+            Log.Warn(Loc.F(Strings.Settings_SaveFailed, ex));
             Error = ex.Message;
             return;
         }
@@ -221,12 +228,24 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         if (port != _original.UdpPort || PreferForBroadcast != _original.PreferAdapterForBroadcast || MarkPrivate != _original.MarkAdapterPrivate)
         {
             Log.Info(Owner.IsOn
-                ? "Saved. The port and adapter options take effect after you turn ChainMail off and on again."
-                : "Saved. The port and adapter options take effect when you turn ChainMail on.");
+                ? Strings.Settings_SavedRestartNeeded
+                : Strings.Settings_SavedWhenOn);
+        }
+
+        string? language = SelectedLanguage?.Code;
+        bool languageChanged = language != Owner.Preferences.Language;
+        if (languageChanged)
+        {
+            Owner.Preferences.Language = language;
+            Owner.Preferences.Save();
         }
 
         Owner.CloseDialog();
         Owner.Refresh();
+        if (languageChanged)
+        {
+            Owner.OpenDialog(new ConfirmDialogViewModel(Owner, Strings.Language_RestartTitle, Strings.Language_RestartText, Strings.Language_RestartButton, Owner.Updates.Restart));
+        }
     }
 
     [RelayCommand]

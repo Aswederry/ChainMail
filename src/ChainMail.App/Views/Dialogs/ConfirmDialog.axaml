@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:r="using:ChainMail.App.Resources"
              xmlns:dlg="using:ChainMail.App.ViewModels.Dialogs"
              x:Class="ChainMail.App.Views.Dialogs.ConfirmDialog"
              x:DataType="dlg:ConfirmDialogViewModel">
@@ -7,7 +8,7 @@
     <TextBlock Text="{Binding Title}" Classes="h2" TextWrapping="Wrap" />
     <TextBlock Text="{Binding Message}" Classes="muted" TextWrapping="Wrap" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Content="Cancel" Command="{Binding CloseCommand}" IsCancel="True" />
+      <Button Content="{x:Static r:Strings.Common_Cancel}" Command="{Binding CloseCommand}" IsCancel="True" />
       <Button Content="{Binding ConfirmText}" Classes="accent" Command="{Binding ConfirmCommand}" />
     </StackPanel>
   </StackPanel>

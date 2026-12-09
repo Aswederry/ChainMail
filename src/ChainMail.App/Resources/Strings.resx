@@ -1,0 +1,500 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Common_On" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="Common_Off" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="Main_PowerTip" xml:space="preserve">
+    <value>Turns ChainMail on or off. While it is off, no data is sent or received, and other members see this computer as offline.</value>
+  </data>
+  <data name="Main_PublicAddress" xml:space="preserve">
+    <value>Public address</value>
+  </data>
+  <data name="Main_Settings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Install_Offer" xml:space="preserve">
+    <value>ChainMail is running from a downloaded file. Installing it adds a Start menu entry and an entry in the Windows list of installed applications, and enables automatic updates.</value>
+  </data>
+  <data name="Install_Button" xml:space="preserve">
+    <value>Install</value>
+  </data>
+  <data name="Common_NotNow" xml:space="preserve">
+    <value>Not now</value>
+  </data>
+  <data name="Update_Button" xml:space="preserve">
+    <value>Update and restart</value>
+  </data>
+  <data name="Main_OffNotice" xml:space="preserve">
+    <value>ChainMail is off. No data is sent or received, and other members see this computer as offline. Networks are kept.</value>
+  </data>
+  <data name="Main_TurnOn" xml:space="preserve">
+    <value>Turn on</value>
+  </data>
+  <data name="Log_Header" xml:space="preserve">
+    <value>Activity</value>
+  </data>
+  <data name="Common_Copy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="Log_ShowAddresses" xml:space="preserve">
+    <value>Show addresses</value>
+  </data>
+  <data name="Log_ShowAddressesTip" xml:space="preserve">
+    <value>Public IP addresses in the activity log are hidden unless this is turned on.</value>
+  </data>
+  <data name="Main_CreateNetwork" xml:space="preserve">
+    <value>Create network</value>
+  </data>
+  <data name="Main_JoinNetwork" xml:space="preserve">
+    <value>Join with invite code</value>
+  </data>
+  <data name="Main_NetworksHeading" xml:space="preserve">
+    <value>NETWORKS</value>
+    <comment>Section heading, shown in capitals.</comment>
+  </data>
+  <data name="Main_NoNetworks" xml:space="preserve">
+    <value>No networks.</value>
+  </data>
+  <data name="Main_WelcomeTitle" xml:space="preserve">
+    <value>Local network play over the internet</value>
+  </data>
+  <data name="Main_WelcomeText" xml:space="preserve">
+    <value>A network can be created and other people invited to it, or an existing network joined with an invite code. No port forwarding or intermediary server is required.</value>
+  </data>
+  <data name="Main_Address" xml:space="preserve">
+    <value>Address</value>
+  </data>
+  <data name="Main_Range" xml:space="preserve">
+    <value>range</value>
+    <comment>Between this computer's address and its network range, as in "Address 10.82.4.7 range 10.82.0.0/16".</comment>
+  </data>
+  <data name="Main_Invite" xml:space="preserve">
+    <value>Invite a member</value>
+  </data>
+  <data name="Main_Leave" xml:space="preserve">
+    <value>Leave network</value>
+  </data>
+  <data name="Main_MembersHeading" xml:space="preserve">
+    <value>MEMBERS</value>
+    <comment>Section heading, shown in capitals.</comment>
+  </data>
+  <data name="Main_NoMembers" xml:space="preserve">
+    <value>This network has no other members. “Invite a member” creates an invite code to send to someone.</value>
+  </data>
+  <data name="Member_CopyAddress" xml:space="preserve">
+    <value>Copy IP address</value>
+  </data>
+  <data name="Member_Ping" xml:space="preserve">
+    <value>Ping</value>
+  </data>
+  <data name="Member_Browse" xml:space="preserve">
+    <value>Browse shared folders</value>
+  </data>
+  <data name="Settings_Title" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Settings_ConnectionHeading" xml:space="preserve">
+    <value>CONNECTION</value>
+    <comment>Section heading, shown in capitals.</comment>
+  </data>
+  <data name="Settings_Name" xml:space="preserve">
+    <value>Name shown to members</value>
+  </data>
+  <data name="Settings_Port" xml:space="preserve">
+    <value>UDP port</value>
+  </data>
+  <data name="Settings_PortNote" xml:space="preserve">
+    <value>Keeping the same port allows members to reconnect to this computer more quickly after a restart.</value>
+  </data>
+  <data name="Settings_Stun" xml:space="preserve">
+    <value>STUN servers</value>
+  </data>
+  <data name="Settings_StunNote" xml:space="preserve">
+    <value>Used only to determine this computer's public address while an invite is created or answered. STUN servers do not learn the identity of other members and do not carry any traffic.</value>
+  </data>
+  <data name="Settings_Broadcast" xml:space="preserve">
+    <value>Send local network discovery (broadcasts) through ChainMail</value>
+  </data>
+  <data name="Settings_Private" xml:space="preserve">
+    <value>Treat the ChainMail adapter as a private network, so that applications on this computer can accept connections</value>
+  </data>
+  <data name="Settings_ApplyNote" xml:space="preserve">
+    <value>Changes to the port and to these two options take effect the next time ChainMail is turned on.</value>
+  </data>
+  <data name="Settings_LanguageHeading" xml:space="preserve">
+    <value>LANGUAGE</value>
+    <comment>Section heading, shown in capitals.</comment>
+  </data>
+  <data name="Settings_LanguageNote" xml:space="preserve">
+    <value>A change of language takes effect when ChainMail restarts.</value>
+  </data>
+  <data name="Settings_WindowsHeading" xml:space="preserve">
+    <value>WINDOWS</value>
+    <comment>Section heading, shown in capitals.</comment>
+  </data>
+  <data name="Settings_MinimizeToTray" xml:space="preserve">
+    <value>Minimize to the notification area</value>
+  </data>
+  <data name="Settings_NotifyMembers" xml:space="preserve">
+    <value>Show a notification when members come online or go offline</value>
+  </data>
+  <data name="Settings_StartWithWindows" xml:space="preserve">
+    <value>Start ChainMail when signing in to Windows</value>
+  </data>
+  <data name="Settings_NeedsAdmin" xml:space="preserve">
+    <value>These settings can be changed only when ChainMail runs as administrator.</value>
+  </data>
+  <data name="Settings_UpdatesHeading" xml:space="preserve">
+    <value>UPDATES</value>
+    <comment>Section heading, shown in capitals.</comment>
+  </data>
+  <data name="Settings_CheckForUpdates" xml:space="preserve">
+    <value>Check GitHub for new versions</value>
+  </data>
+  <data name="Settings_CheckNow" xml:space="preserve">
+    <value>Check now</value>
+  </data>
+  <data name="Settings_UpdatesNote" xml:space="preserve">
+    <value>An update is installed only if it carries the ChainMail release signature and is newer than the installed version.</value>
+  </data>
+  <data name="Settings_NodeId" xml:space="preserve">
+    <value>Node ID</value>
+  </data>
+  <data name="Settings_OpenDataFolder" xml:space="preserve">
+    <value>Open data folder</value>
+  </data>
+  <data name="Common_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Common_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Settings_InstallNote" xml:space="preserve">
+    <value>Both install a copy of ChainMail in {0}, a folder that only administrators can change, because the program runs with administrator rights.</value>
+    <comment>{0} is a folder path.</comment>
+  </data>
+  <data name="Settings_VersionText" xml:space="preserve">
+    <value>Installed version: {0}</value>
+    <comment>{0} is a version number such as 0.3.0.</comment>
+  </data>
+  <data name="Create_Title" xml:space="preserve">
+    <value>Create a network</value>
+  </data>
+  <data name="Create_Text" xml:space="preserve">
+    <value>The name is shown to every member. The network receives its own 10.x.0.0/16 address range, and this computer receives the first address in it.</value>
+  </data>
+  <data name="Create_Placeholder" xml:space="preserve">
+    <value>For example: Friday Minecraft</value>
+  </data>
+  <data name="Create_Button" xml:space="preserve">
+    <value>Create</value>
+  </data>
+  <data name="Invite_Step1" xml:space="preserve">
+    <value>1. Send this invite code to the person joining</value>
+  </data>
+  <data name="Invite_Step1Note" xml:space="preserve">
+    <value>Any messaging application can be used. The code admits one person and expires after 30 minutes.</value>
+  </data>
+  <data name="Invite_Step2" xml:space="preserve">
+    <value>2. Paste the reply code sent back by that person</value>
+  </data>
+  <data name="Invite_Connect" xml:space="preserve">
+    <value>Connect</value>
+  </data>
+  <data name="Common_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Join_Title" xml:space="preserve">
+    <value>Join a network</value>
+  </data>
+  <data name="Join_EnterText" xml:space="preserve">
+    <value>Paste the invite code received from a member of the network.</value>
+  </data>
+  <data name="Join_Waiting" xml:space="preserve">
+    <value>Waiting for the reply code to be entered…</value>
+  </data>
+  <data name="Join_DoneHint" xml:space="preserve">
+    <value>Games can now find sessions on the local network, or connect to a member's address shown in the list.</value>
+  </data>
+  <data name="Join_Button" xml:space="preserve">
+    <value>Join</value>
+  </data>
+  <data name="Common_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Main_IsOffError" xml:space="preserve">
+    <value>ChainMail is off. It must be turned on first.</value>
+  </data>
+  <data name="Power_TurningOff" xml:space="preserve">
+    <value>Turning off…</value>
+  </data>
+  <data name="Power_TurningOn" xml:space="preserve">
+    <value>Turning on…</value>
+  </data>
+  <data name="Log_ClipboardFailed" xml:space="preserve">
+    <value>The text could not be copied to the clipboard: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Adapter_Ready" xml:space="preserve">
+    <value>Adapter ready</value>
+  </data>
+  <data name="Adapter_Missing" xml:space="preserve">
+    <value>No adapter</value>
+  </data>
+  <data name="Adapter_Off" xml:space="preserve">
+    <value>Adapter off</value>
+  </data>
+  <data name="Main_UdpPort" xml:space="preserve">
+    <value>UDP port {0}</value>
+    <comment>{0} is a port number.</comment>
+  </data>
+  <data name="Main_NotListening" xml:space="preserve">
+    <value>Not listening</value>
+  </data>
+  <data name="Main_SymmetricNatWarning" xml:space="preserve">
+    <value>The router of this computer assigns a different public port to each connection (symmetric NAT). Direct connections may fail, in which case traffic is relayed through another member.</value>
+  </data>
+  <data name="Power_TurnOnFailed" xml:space="preserve">
+    <value>ChainMail could not be turned on: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Power_TurnOffFailed" xml:space="preserve">
+    <value>ChainMail could not be turned off: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Leave_Title" xml:space="preserve">
+    <value>Leave “{0}”?</value>
+    <comment>{0} is a network name.</comment>
+  </data>
+  <data name="Leave_Text" xml:space="preserve">
+    <value>The other members are informed that this computer has left. Rejoining requires a new invite from a member.</value>
+  </data>
+  <data name="Member_PathDirect" xml:space="preserve">
+    <value>Direct</value>
+  </data>
+  <data name="Member_Online" xml:space="preserve">
+    <value>Online</value>
+  </data>
+  <data name="Member_OnlineRelayed" xml:space="preserve">
+    <value>Online (relayed)</value>
+  </data>
+  <data name="Member_Connecting" xml:space="preserve">
+    <value>Connecting</value>
+  </data>
+  <data name="Member_Offline" xml:space="preserve">
+    <value>Offline</value>
+  </data>
+  <data name="Member_StatusWithVersion" xml:space="preserve">
+    <value>{0} · version {1}</value>
+    <comment>{0} is a status such as Online, {1} a version number.</comment>
+  </data>
+  <data name="Member_Version" xml:space="preserve">
+    <value>version {0}</value>
+    <comment>{0} is a version number.</comment>
+  </data>
+  <data name="Member_UnknownVersion" xml:space="preserve">
+    <value>an unknown version</value>
+  </data>
+  <data name="Version_PeerOlder" xml:space="preserve">
+    <value>This member runs an older ChainMail ({0}). Features added since then are unavailable with this member until it is updated.</value>
+    <comment>{0} is "version 0.2.0" or "an unknown version".</comment>
+  </data>
+  <data name="Version_PeerNewer" xml:space="preserve">
+    <value>This member runs a newer ChainMail ({0}). Updates can be checked for in Settings.</value>
+    <comment>{0} is "version 0.2.0" or "an unknown version".</comment>
+  </data>
+  <data name="Version_PeerTooOld" xml:space="preserve">
+    <value>This member runs a ChainMail too old to connect ({0}) and must update.</value>
+    <comment>{0} is "version 0.2.0" or "an unknown version".</comment>
+  </data>
+  <data name="Version_SelfTooOld" xml:space="preserve">
+    <value>This copy of ChainMail is too old to work with this member's ({0}). It can be updated in Settings.</value>
+    <comment>{0} is "version 0.2.0" or "an unknown version".</comment>
+  </data>
+  <data name="Network_Joining" xml:space="preserve">
+    <value>Joining…</value>
+  </data>
+  <data name="Network_SummaryAlone" xml:space="preserve">
+    <value>{0} · no other members</value>
+    <comment>{0} is this computer's address.</comment>
+  </data>
+  <data name="Network_Summary" xml:space="preserve">
+    <value>{0} · {1} of {2} online</value>
+    <comment>{0} is this computer's address; {1} and {2} are member counts.</comment>
+  </data>
+  <data name="Settings_LanguageSystem" xml:space="preserve">
+    <value>Windows display language</value>
+  </data>
+  <data name="Language_RestartTitle" xml:space="preserve">
+    <value>Restart ChainMail?</value>
+  </data>
+  <data name="Language_RestartText" xml:space="preserve">
+    <value>The new language is used after ChainMail restarts. Restarting briefly disconnects this computer from its networks.</value>
+  </data>
+  <data name="Language_RestartButton" xml:space="preserve">
+    <value>Restart now</value>
+  </data>
+  <data name="Update_Available" xml:space="preserve">
+    <value>ChainMail {0} is available. The installed version is {1}.</value>
+    <comment>{0} and {1} are version numbers.</comment>
+  </data>
+  <data name="Update_Checking" xml:space="preserve">
+    <value>Checking for updates…</value>
+  </data>
+  <data name="Update_UpToDate" xml:space="preserve">
+    <value>ChainMail {0} is the latest version.</value>
+    <comment>{0} is a version number.</comment>
+  </data>
+  <data name="Update_AvailableLog" xml:space="preserve">
+    <value>ChainMail {0} is available.</value>
+    <comment>{0} is a version number.</comment>
+  </data>
+  <data name="Update_BadSignature" xml:space="preserve">
+    <value>An update was ignored because it failed the signature check: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Update_CheckFailedLog" xml:space="preserve">
+    <value>The update check failed: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Update_Unreachable" xml:space="preserve">
+    <value>GitHub could not be reached to check for updates.</value>
+  </data>
+  <data name="Update_CheckFailed" xml:space="preserve">
+    <value>Updates could not be checked: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Update_Downloading" xml:space="preserve">
+    <value>Downloading ChainMail {0}…</value>
+    <comment>{0} is a version number.</comment>
+  </data>
+  <data name="Common_Installing" xml:space="preserve">
+    <value>Installing…</value>
+  </data>
+  <data name="Update_Failed" xml:space="preserve">
+    <value>The update failed: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Update_TimedOut" xml:space="preserve">
+    <value>The download took too long and was stopped. It can be tried again later.</value>
+  </data>
+  <data name="Update_NotInstalled" xml:space="preserve">
+    <value>The update was not installed: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Common_Restarting" xml:space="preserve">
+    <value>Restarting…</value>
+  </data>
+  <data name="Install_Done" xml:space="preserve">
+    <value>ChainMail was installed in {0}.</value>
+    <comment>{0} is a folder path.</comment>
+  </data>
+  <data name="Install_Failed" xml:space="preserve">
+    <value>ChainMail could not be installed: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Invite_Title" xml:space="preserve">
+    <value>Invite a member to “{0}”</value>
+    <comment>{0} is a network name.</comment>
+  </data>
+  <data name="Invite_Joined" xml:space="preserve">
+    <value>{0} joined with the address {1}.</value>
+    <comment>{0} is a person's name, {1} an IP address.</comment>
+  </data>
+  <data name="Invite_CreateFailed" xml:space="preserve">
+    <value>The invite could not be created: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Common_Copied" xml:space="preserve">
+    <value>Copied</value>
+  </data>
+  <data name="Invite_Connecting" xml:space="preserve">
+    <value>Connecting to {0}. This usually takes a few seconds…</value>
+    <comment>{0} is a person's name.</comment>
+  </data>
+  <data name="Join_SendReply" xml:space="preserve">
+    <value>Send this reply code back to {0}. The connection to “{1}” is made as soon as it is entered.</value>
+    <comment>{0} is a person's name, {1} a network name.</comment>
+  </data>
+  <data name="Join_Done" xml:space="preserve">
+    <value>Joined “{0}”. The address of this computer in the network is {1}.</value>
+    <comment>{0} is a network name, {1} an IP address.</comment>
+  </data>
+  <data name="Join_UnexpectedError" xml:space="preserve">
+    <value>An unexpected error occurred while joining: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Settings_NodeIdPending" xml:space="preserve">
+    <value>Created the first time ChainMail is turned on</value>
+  </data>
+  <data name="Settings_RemoveFromStartMenu" xml:space="preserve">
+    <value>Remove from Start menu</value>
+  </data>
+  <data name="Settings_AddToStartMenu" xml:space="preserve">
+    <value>Add to Start menu</value>
+  </data>
+  <data name="Settings_StartupCheckFailed" xml:space="preserve">
+    <value>Whether ChainMail starts with Windows could not be determined: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Settings_RemovedFromStartMenu" xml:space="preserve">
+    <value>Removed from the Start menu.</value>
+  </data>
+  <data name="Settings_AddedToStartMenu" xml:space="preserve">
+    <value>Added to the Start menu.</value>
+  </data>
+  <data name="Settings_StartMenuFailed" xml:space="preserve">
+    <value>The Start menu shortcut could not be changed: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Settings_BadPort" xml:space="preserve">
+    <value>The UDP port must be a number from 1 to 65535.</value>
+  </data>
+  <data name="Settings_BadStun" xml:space="preserve">
+    <value>“{0}” is not a valid STUN server. The expected form is host:port, for example stun.cloudflare.com:3478.</value>
+    <comment>{0} is what the user typed.</comment>
+  </data>
+  <data name="Settings_TooManyStun" xml:space="preserve">
+    <value>At most {0} STUN servers can be configured.</value>
+    <comment>{0} is a number.</comment>
+  </data>
+  <data name="Settings_StartupOn" xml:space="preserve">
+    <value>ChainMail will start when signing in to Windows.</value>
+  </data>
+  <data name="Settings_StartupOff" xml:space="preserve">
+    <value>ChainMail will no longer start with Windows.</value>
+  </data>
+  <data name="Settings_SaveFailed" xml:space="preserve">
+    <value>The settings could not be saved: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Settings_SavedRestartNeeded" xml:space="preserve">
+    <value>Settings saved. The port and adapter options take effect after ChainMail is turned off and on again.</value>
+  </data>
+  <data name="Settings_SavedWhenOn" xml:space="preserve">
+    <value>Settings saved. The port and adapter options take effect when ChainMail is turned on.</value>
+  </data>
+  <data name="Log_HiddenAddress" xml:space="preserve">
+    <value>[hidden IP]</value>
+    <comment>Replaces public IP addresses in the activity log.</comment>
+  </data>
+  <data name="Member_OpenFailed" xml:space="preserve">
+    <value>“{0}” could not be opened: {1}</value>
+    <comment>{0} is a menu item name, {1} an error message.</comment>
+  </data>
+</root>

@@ -1,59 +1,73 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:r="using:ChainMail.App.Resources"
+             xmlns:services="using:ChainMail.App.Services"
              xmlns:dlg="using:ChainMail.App.ViewModels.Dialogs"
              x:Class="ChainMail.App.Views.Dialogs.SettingsDialog"
              x:DataType="dlg:SettingsDialogViewModel">
   <StackPanel Spacing="14" Width="700">
-    <TextBlock Text="Settings" Classes="h2" />
+    <TextBlock Text="{x:Static r:Strings.Settings_Title}" Classes="h2" />
 
     <Grid ColumnDefinitions="*,24,*">
 
       <!-- Connection -->
       <StackPanel Spacing="14">
-        <TextBlock Text="CONNECTION" Classes="section" />
+        <TextBlock Text="{x:Static r:Strings.Settings_ConnectionHeading}" Classes="section" />
 
         <StackPanel Spacing="4">
-          <TextBlock Text="Your name" Classes="label" />
+          <TextBlock Text="{x:Static r:Strings.Settings_Name}" Classes="label" />
           <TextBox Text="{Binding DisplayName}" MaxLength="32" />
         </StackPanel>
 
         <StackPanel Spacing="4">
-          <TextBlock Text="UDP port" Classes="label" />
+          <TextBlock Text="{x:Static r:Strings.Settings_Port}" Classes="label" />
           <TextBox Text="{Binding UdpPort}" Width="120" HorizontalAlignment="Left" />
           <TextBlock Classes="muted small" TextWrapping="Wrap"
-                     Text="Keeping the same port helps members find you again after a restart." />
+                     Text="{x:Static r:Strings.Settings_PortNote}" />
         </StackPanel>
 
         <StackPanel Spacing="4">
-          <TextBlock Text="STUN servers" Classes="label" />
+          <TextBlock Text="{x:Static r:Strings.Settings_Stun}" Classes="label" />
           <TextBox Text="{Binding StunServers}" AcceptsReturn="True" Height="64" Classes="code" />
           <TextBlock Classes="muted small" TextWrapping="Wrap"
-                     Text="Only asked for this PC's public address while you create or answer an invite. They never learn who your peers are or carry any traffic." />
+                     Text="{x:Static r:Strings.Settings_StunNote}" />
         </StackPanel>
 
         <CheckBox IsChecked="{Binding PreferForBroadcast}">
-          <TextBlock TextWrapping="Wrap" Text="Send LAN game discovery (broadcasts) through ChainMail" />
+          <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_Broadcast}" />
         </CheckBox>
         <CheckBox IsChecked="{Binding MarkPrivate}">
-          <TextBlock TextWrapping="Wrap" Text="Treat the ChainMail network as private so games on this PC can accept connections" />
+          <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_Private}" />
         </CheckBox>
-        <TextBlock Classes="muted small" TextWrapping="Wrap" Text="The port and these two options apply the next time ChainMail is turned on." />
+        <TextBlock Classes="muted small" TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_ApplyNote}" />
       </StackPanel>
 
       <!-- Windows -->
       <StackPanel Grid.Column="2" Spacing="14">
-        <TextBlock Text="WINDOWS" Classes="section" />
+        <TextBlock Text="{x:Static r:Strings.Settings_LanguageHeading}" Classes="section" />
+        <StackPanel Spacing="4">
+          <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="services:LanguageOption">
+                <TextBlock Text="{Binding DisplayName}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Classes="muted small" TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_LanguageNote}" />
+        </StackPanel>
+
+        <TextBlock Text="{x:Static r:Strings.Settings_WindowsHeading}" Classes="section" Margin="0,8,0,0" />
 
         <CheckBox IsChecked="{Binding MinimizeToTray}">
-          <TextBlock TextWrapping="Wrap" Text="Minimize to the notification area (system tray)" />
+          <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_MinimizeToTray}" />
         </CheckBox>
 
         <CheckBox IsChecked="{Binding NotifyMemberChanges}">
-          <TextBlock TextWrapping="Wrap" Text="Notify when members come online or go offline" />
+          <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_NotifyMembers}" />
         </CheckBox>
 
         <CheckBox IsChecked="{Binding StartWithWindows}" IsEnabled="{Binding CanChangeIntegration}">
-          <TextBlock TextWrapping="Wrap" Text="Start ChainMail when I sign in to Windows" />
+          <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_StartWithWindows}" />
         </CheckBox>
 
         <StackPanel Spacing="6">
@@ -62,33 +76,26 @@
           <TextBlock Text="{Binding IntegrationStatus}" Classes="success small" IsVisible="{Binding IntegrationStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </StackPanel>
 
-        <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding CanChangeIntegration}">
-          <Run Text="Both install a copy of ChainMail in" />
-          <Run Text="{Binding InstallFolder}" FontFamily="{StaticResource CmMonoFont}" />
-          <Run Text="where only administrators can change it, because it starts with administrator rights." />
-        </TextBlock>
+        <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding CanChangeIntegration}" Text="{Binding InstallNote}" />
         <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding CannotChangeIntegration}"
-                   Text="Run ChainMail as administrator to change these." />
+                   Text="{x:Static r:Strings.Settings_NeedsAdmin}" />
 
-        <TextBlock Text="UPDATES" Classes="section" Margin="0,8,0,0" />
+        <TextBlock Text="{x:Static r:Strings.Settings_UpdatesHeading}" Classes="section" Margin="0,8,0,0" />
         <CheckBox IsChecked="{Binding CheckForUpdates}">
-          <TextBlock TextWrapping="Wrap" Text="Check GitHub for new versions" />
+          <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_CheckForUpdates}" />
         </CheckBox>
         <StackPanel Orientation="Horizontal" Spacing="10">
-          <Button Content="Check now" Command="{Binding Updates.CheckNowCommand}" />
-          <TextBlock VerticalAlignment="Center" Classes="muted small">
-            <Run Text="You have version" />
-            <Run Text="{Binding CurrentVersion}" />
-          </TextBlock>
+          <Button Content="{x:Static r:Strings.Settings_CheckNow}" Command="{Binding Updates.CheckNowCommand}" />
+          <TextBlock VerticalAlignment="Center" Classes="muted small" Text="{Binding VersionText}" />
         </StackPanel>
         <TextBlock Text="{Binding Updates.Status}" Classes="small" TextWrapping="Wrap"
                    IsVisible="{Binding Updates.Status, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        <Button Classes="accent" Content="Update and restart" Command="{Binding Updates.InstallUpdateCommand}" IsVisible="{Binding Updates.HasUpdate}" />
+        <Button Classes="accent" Content="{x:Static r:Strings.Update_Button}" Command="{Binding Updates.InstallUpdateCommand}" IsVisible="{Binding Updates.HasUpdate}" />
         <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Updates are only installed when they carry the ChainMail release signature and are newer than this version." />
+                   Text="{x:Static r:Strings.Settings_UpdatesNote}" />
 
         <StackPanel Spacing="2" Margin="0,8,0,0">
-          <TextBlock Text="Node ID" Classes="label" />
+          <TextBlock Text="{x:Static r:Strings.Settings_NodeId}" Classes="label" />
           <SelectableTextBlock Text="{Binding NodeIdText}" FontFamily="{StaticResource CmMonoFont}" FontSize="12" TextWrapping="Wrap" />
         </StackPanel>
       </StackPanel>
@@ -97,10 +104,10 @@
     <TextBlock Text="{Binding Error}" Classes="error" IsVisible="{Binding HasError}" />
 
     <Grid ColumnDefinitions="*,Auto">
-      <Button Content="Open data folder" Command="{Binding OpenDataFolderCommand}" />
+      <Button Content="{x:Static r:Strings.Settings_OpenDataFolder}" Command="{Binding OpenDataFolderCommand}" />
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-        <Button Content="Cancel" Command="{Binding CloseCommand}" IsCancel="True" />
-        <Button Content="Save" Classes="accent" Command="{Binding SaveCommand}" IsDefault="True" />
+        <Button Content="{x:Static r:Strings.Common_Cancel}" Command="{Binding CloseCommand}" IsCancel="True" />
+        <Button Content="{x:Static r:Strings.Common_Save}" Classes="accent" Command="{Binding SaveCommand}" IsDefault="True" />
       </StackPanel>
     </Grid>
   </StackPanel>

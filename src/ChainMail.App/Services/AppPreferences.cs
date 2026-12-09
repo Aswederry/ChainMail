@@ -13,6 +13,9 @@ internal sealed class AppPreferences
     /// <summary>Minimizing hides the window and leaves only the tray icon.</summary>
     public bool MinimizeToTray { get; set; } = true;
 
+    /// <summary>Interface language code ("it", "pt-BR"), or null for the Windows display language.</summary>
+    public string? Language { get; set; }
+
     /// <summary>Windows notifications when members come online or go offline.</summary>
     public bool NotifyMemberChanges { get; set; } = true;
 

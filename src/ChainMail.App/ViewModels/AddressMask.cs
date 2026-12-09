@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Text.RegularExpressions;
 using ChainMail.Core.Net;
 
@@ -6,7 +7,7 @@ namespace ChainMail.App.ViewModels;
 /// <summary>Hides public IPv4 addresses (and their ports) in text shown on screen. LAN and ChainMail addresses stay visible.</summary>
 internal static partial class AddressMask
 {
-    public const string Hidden = "[hidden IP]";
+    public static string Hidden => Strings.Log_HiddenAddress;
 
     public static string Mask(string text)
     {

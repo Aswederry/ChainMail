@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Security.Cryptography;
 using Avalonia.Threading;
 using ChainMail.App.Services;
@@ -81,7 +82,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
 
     public bool HasUpdate => Available is not null;
 
-    public string UpdateText => Available is { } update ? $"ChainMail {update.Manifest.Version} is available (you have {CurrentVersion})." : "";
+    public string UpdateText => Available is { } update ? Loc.F(Strings.Update_Available, update.Manifest.Version, CurrentVersion) : "";
 
     /// <summary>Running from a download (not Program Files) and not installed yet.</summary>
     public bool ShowInstallOffer => !InstallOfferDismissed && AppInstall.CanInstall && !AppInstall.IsRunningInstalledCopy && !AppInstall.IsRegistered;
@@ -111,7 +112,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
         _lastCheck = DateTime.UtcNow;
         if (manual)
         {
-            Status = "Checking for updates…";
+            Status = Strings.Update_Checking;
         }
 
         try
@@ -122,7 +123,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
             {
                 if (manual)
                 {
-                    Status = $"ChainMail {CurrentVersion} is the latest version.";
+                    Status = Loc.F(Strings.Update_UpToDate, CurrentVersion);
                 }
             }
             else
@@ -132,7 +133,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
                     Status = null;
                 }
 
-                Log.Info($"ChainMail {update.Manifest.Version} is available.");
+                Log.Info(Loc.F(Strings.Update_AvailableLog, update.Manifest.Version));
                 if (!manual && _notifiedVersion != update.Manifest.Version)
                 {
                     _notifiedVersion = update.Manifest.Version;
@@ -145,18 +146,18 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
             // Anything a server sends must not take the app down.
             if (ex is CryptographicException)
             {
-                Log.Warn($"Ignored an update that failed its signature check: {ex.Message}");
+                Log.Warn(Loc.F(Strings.Update_BadSignature, ex.Message));
             }
             else
             {
-                Log.Info($"Update check failed: {ex.Message}");
+                Log.Info(Loc.F(Strings.Update_CheckFailedLog, ex.Message));
             }
 
             if (manual)
             {
                 Status = ex is HttpRequestException or OperationCanceledException
-                    ? "Couldn't reach GitHub to check for updates."
-                    : $"Couldn't check for updates: {ex.Message}";
+                    ? Strings.Update_Unreachable
+                    : Loc.F(Strings.Update_CheckFailed, ex.Message);
             }
         }
         catch (Exception)
@@ -180,7 +181,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
         IsBusy = true;
         IsDownloading = true;
         Progress = 0;
-        Status = $"Downloading ChainMail {update.Manifest.Version}…";
+        Status = Loc.F(Strings.Update_Downloading, update.Manifest.Version);
         var progress = new Progress<double>(value => Progress = value * 100);
         try
         {
@@ -189,16 +190,16 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
 
             // Decided now, not before the download: the window may have been hidden meanwhile.
             bool hidden = IsWindowHidden();
-            Status = "Installing…";
+            Status = Strings.Common_Installing;
             _swap = Task.Run(() => UpdateService.SwapAndStart(update, download, hidden));
             await _swap;
         }
         catch (Exception ex) when (!_stop.IsCancellationRequested)
         {
-            Log.Warn($"Update failed: {ex.Message}");
+            Log.Warn(Loc.F(Strings.Update_Failed, ex.Message));
             Status = ex is OperationCanceledException
-                ? "The download took too long. Try again later."
-                : $"The update didn't install: {ex.Message}";
+                ? Strings.Update_TimedOut
+                : Loc.F(Strings.Update_NotInstalled, ex.Message);
             IsDownloading = false;
             IsBusy = false;
             return;
@@ -208,7 +209,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
             return; // Shutting down.
         }
 
-        Status = "Restarting…";
+        Status = Strings.Common_Restarting;
         ExitForRestart();
     }
 
@@ -216,19 +217,40 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
     private async Task InstallApp()
     {
         IsBusy = true;
-        InstallStatus = "Installing…";
+        InstallStatus = Strings.Common_Installing;
         try
         {
             await Task.Run(AppInstall.Install);
-            Log.Info($"Installed ChainMail to {AppInstall.Directory}.");
+            Log.Info(Loc.F(Strings.Install_Done, AppInstall.Directory));
             AppInstall.StartInstalledCopy(IsWindowHidden());
         }
         catch (Exception ex)
         {
-            Log.Warn($"Install failed: {ex}");
-            InstallStatus = $"Couldn't install ChainMail: {ex.Message}";
+            Log.Warn(Loc.F(Strings.Install_Failed, ex));
+            InstallStatus = Loc.F(Strings.Install_Failed, ex.Message);
             IsBusy = false;
             OnPropertyChanged(nameof(ShowInstallOffer));
+            return;
+        }
+
+        ExitForRestart();
+    }
+
+    /// <summary>Starts a fresh copy of ChainMail and exits this one (for example after a language change).</summary>
+    public void Restart()
+    {
+        if (Environment.ProcessPath is not { } exePath)
+        {
+            return;
+        }
+
+        try
+        {
+            UpdateService.Start(exePath, IsWindowHidden());
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or UpdateException or InvalidOperationException)
+        {
+            Log.Warn(ex.Message);
             return;
         }
 

@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:r="using:ChainMail.App.Resources"
         xmlns:vm="using:ChainMail.App.ViewModels"
         xmlns:dlg="using:ChainMail.App.ViewModels.Dialogs"
         xmlns:dialogs="using:ChainMail.App.Views.Dialogs"
@@ -33,8 +34,8 @@
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <ToggleSwitch IsChecked="{Binding PowerSwitch}" IsEnabled="{Binding CanTogglePower}"
-                          OnContent="On" OffContent="Off" MinWidth="0" Margin="0,0,6,0" VerticalAlignment="Center"
-                          ToolTip.Tip="Turn ChainMail on or off. While off, nothing is sent or received and members see you as offline." />
+                          OnContent="{x:Static r:Strings.Common_On}" OffContent="{x:Static r:Strings.Common_Off}" MinWidth="0" Margin="0,0,6,0" VerticalAlignment="Center"
+                          ToolTip.Tip="{x:Static r:Strings.Main_PowerTip}" />
             <Border Classes="pill">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <Ellipse Width="8" Height="8" Fill="#3DD68C" IsVisible="{Binding AdapterReady}" VerticalAlignment="Center" />
@@ -45,7 +46,7 @@
             </Border>
             <Border Classes="pill" IsVisible="{Binding HasPublicEndpoint}">
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Text="Public IP" Classes="small muted" VerticalAlignment="Center" />
+                <TextBlock Text="{x:Static r:Strings.Main_PublicAddress}" Classes="small muted" VerticalAlignment="Center" />
                 <c:SecretText Secret="{Binding PublicEndpoint}" FontSize="12" />
               </StackPanel>
             </Border>
@@ -55,7 +56,7 @@
             <Border Classes="pill">
               <TextBlock Text="{Binding DisplayName}" Classes="small" />
             </Border>
-            <Button Content="Settings" Command="{Binding OpenSettingsCommand}" />
+            <Button Content="{x:Static r:Strings.Main_Settings}" Command="{Binding OpenSettingsCommand}" />
           </StackPanel>
         </Grid>
       </Border>
@@ -64,11 +65,11 @@
       <Border DockPanel.Dock="Top" Classes="notice" IsVisible="{Binding Updates.ShowInstallOffer}">
         <Grid ColumnDefinitions="*,Auto,Auto">
           <StackPanel VerticalAlignment="Center" Spacing="2">
-            <TextBlock TextWrapping="Wrap" Text="ChainMail is running from a download. Install it to get a Start menu entry, an entry in Windows' Apps list and automatic updates." />
+            <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Install_Offer}" />
             <TextBlock Classes="muted small" Text="{Binding Updates.InstallStatus}" IsVisible="{Binding Updates.InstallStatus, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="accent" Content="Install" Margin="12,0,0,0" Command="{Binding Updates.InstallAppCommand}" />
-          <Button Grid.Column="2" Content="Not now" Margin="8,0,0,0" Command="{Binding Updates.DismissInstallOfferCommand}" />
+          <Button Grid.Column="1" Classes="accent" Content="{x:Static r:Strings.Install_Button}" Margin="12,0,0,0" Command="{Binding Updates.InstallAppCommand}" />
+          <Button Grid.Column="2" Content="{x:Static r:Strings.Common_NotNow}" Margin="8,0,0,0" Command="{Binding Updates.DismissInstallOfferCommand}" />
         </Grid>
       </Border>
       <Border DockPanel.Dock="Top" Classes="notice" IsVisible="{Binding Updates.HasUpdate}">
@@ -78,7 +79,7 @@
             <ProgressBar Value="{Binding Updates.Progress}" Maximum="100" IsVisible="{Binding Updates.IsDownloading}" />
             <TextBlock Classes="muted small" Text="{Binding Updates.Status}" IsVisible="{Binding Updates.Status, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="accent" Content="Update and restart" Margin="12,0,0,0" Command="{Binding Updates.InstallUpdateCommand}" />
+          <Button Grid.Column="1" Classes="accent" Content="{x:Static r:Strings.Update_Button}" Margin="12,0,0,0" Command="{Binding Updates.InstallUpdateCommand}" />
         </Grid>
       </Border>
 
@@ -86,8 +87,8 @@
       <Border DockPanel.Dock="Top" Classes="notice" IsVisible="{Binding IsOff}">
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
-                     Text="ChainMail is off. Nothing is sent or received, and the other members see you as offline. Your networks are kept." />
-          <Button Grid.Column="1" Classes="accent" Content="Turn on" Margin="12,0,0,0" Command="{Binding TurnOnCommand}" />
+                     Text="{x:Static r:Strings.Main_OffNotice}" />
+          <Button Grid.Column="1" Classes="accent" Content="{x:Static r:Strings.Main_TurnOn}" Margin="12,0,0,0" Command="{Binding TurnOnCommand}" />
         </Grid>
       </Border>
       <Border DockPanel.Dock="Top" Classes="warning" IsVisible="{Binding HasPowerError}">
@@ -101,13 +102,13 @@
       </Border>
 
       <!-- Activity log -->
-      <Expander DockPanel.Dock="Bottom" Header="Activity" HorizontalAlignment="Stretch" CornerRadius="0" Padding="0">
+      <Expander DockPanel.Dock="Bottom" Header="{x:Static r:Strings.Log_Header}" HorizontalAlignment="Stretch" CornerRadius="0" Padding="0">
         <Grid ColumnDefinitions="*,Auto">
           <ListBox ItemsSource="{Binding LogLines}" Classes="log" Height="170" />
           <StackPanel Grid.Column="1" Spacing="8" Margin="8" VerticalAlignment="Top">
-            <Button Content="Copy" Command="{Binding CopyLogCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-            <ToggleButton Content="Show IPs" IsChecked="{Binding ShowAddressesInLog}"
-                          ToolTip.Tip="Public IP addresses in the activity log are hidden until you turn this on." />
+            <Button Content="{x:Static r:Strings.Common_Copy}" Command="{Binding CopyLogCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+            <ToggleButton Content="{x:Static r:Strings.Log_ShowAddresses}" IsChecked="{Binding ShowAddressesInLog}"
+                          ToolTip.Tip="{x:Static r:Strings.Log_ShowAddressesTip}" />
           </StackPanel>
         </Grid>
       </Expander>
@@ -120,13 +121,13 @@
           <DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="14">
               <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Content="Create network" Command="{Binding CreateNetworkCommand}" />
+                      Content="{x:Static r:Strings.Main_CreateNetwork}" Command="{Binding CreateNetworkCommand}" />
               <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Content="Join with invite code" Command="{Binding JoinNetworkCommand}" />
+                      Content="{x:Static r:Strings.Main_JoinNetwork}" Command="{Binding JoinNetworkCommand}" />
             </StackPanel>
-            <TextBlock DockPanel.Dock="Top" Text="NETWORKS" Classes="section" Margin="18,16,18,8" />
+            <TextBlock DockPanel.Dock="Top" Text="{x:Static r:Strings.Main_NetworksHeading}" Classes="section" Margin="18,16,18,8" />
             <Panel>
-              <TextBlock Text="No networks yet." Classes="muted" Margin="18,4" IsVisible="{Binding !HasNetworks}" />
+              <TextBlock Text="{x:Static r:Strings.Main_NoNetworks}" Classes="muted" Margin="18,4" IsVisible="{Binding !HasNetworks}" />
               <ListBox ItemsSource="{Binding Networks}" SelectedItem="{Binding SelectedNetwork}" Background="Transparent" Margin="6,0">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:NetworkViewModel">
@@ -145,9 +146,9 @@
         <Panel Grid.Column="1">
           <StackPanel IsVisible="{Binding !HasSelection}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="440">
             <Image Source="/Assets/chainmail-256.png" Width="104" Height="104" />
-            <TextBlock Text="Play LAN games over the internet" Classes="h2" HorizontalAlignment="Center" />
+            <TextBlock Text="{x:Static r:Strings.Main_WelcomeTitle}" Classes="h2" HorizontalAlignment="Center" />
             <TextBlock Classes="muted" TextWrapping="Wrap" TextAlignment="Center"
-                       Text="Create a network and invite your friends, or join one with an invite code. No port forwarding, and no server in between." />
+                       Text="{x:Static r:Strings.Main_WelcomeText}" />
           </StackPanel>
 
           <DockPanel IsVisible="{Binding HasSelection}" Margin="26,22">
@@ -155,23 +156,23 @@
               <StackPanel Spacing="6">
                 <TextBlock Text="{Binding SelectedNetwork.Name, FallbackValue=''}" Classes="h1" TextTrimming="CharacterEllipsis" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <TextBlock Text="Your address" Classes="muted" VerticalAlignment="Center" />
+                  <TextBlock Text="{x:Static r:Strings.Main_Address}" Classes="muted" VerticalAlignment="Center" />
                   <SelectableTextBlock Text="{Binding SelectedNetwork.MyIp, FallbackValue=''}" FontFamily="{StaticResource CmMonoFont}"
                                        FontWeight="SemiBold" VerticalAlignment="Center" />
-                  <TextBlock Text="in" Classes="muted" VerticalAlignment="Center" />
+                  <TextBlock Text="{x:Static r:Strings.Main_Range}" Classes="muted" VerticalAlignment="Center" />
                   <TextBlock Text="{Binding SelectedNetwork.Subnet, FallbackValue=''}" Classes="muted" VerticalAlignment="Center" />
                 </StackPanel>
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-                <Button Classes="accent" Content="Invite someone" Command="{Binding InviteCommand}" />
-                <Button Content="Leave" Command="{Binding LeaveCommand}" />
+                <Button Classes="accent" Content="{x:Static r:Strings.Main_Invite}" Command="{Binding InviteCommand}" />
+                <Button Content="{x:Static r:Strings.Main_Leave}" Command="{Binding LeaveCommand}" />
               </StackPanel>
             </Grid>
 
-            <TextBlock DockPanel.Dock="Top" Text="MEMBERS" Classes="section" Margin="0,0,0,10" />
+            <TextBlock DockPanel.Dock="Top" Text="{x:Static r:Strings.Main_MembersHeading}" Classes="section" Margin="0,0,0,10" />
             <Panel>
               <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !SelectedNetwork.HasMembers, FallbackValue=False}"
-                         Text="It's just you for now. Click &quot;Invite someone&quot; and send them the code." />
+                         Text="{x:Static r:Strings.Main_NoMembers}" />
               <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                 <ItemsControl ItemsSource="{Binding SelectedNetwork.Members, FallbackValue={x:Null}}">
                   <ItemsControl.ItemsPanel>
@@ -184,9 +185,9 @@
                       <Border Classes="card">
                         <Border.ContextMenu>
                           <ContextMenu>
-                            <MenuItem Header="Copy IP address" Command="{Binding CopyIpCommand}" />
-                            <MenuItem Header="Ping" Command="{Binding PingCommand}" />
-                            <MenuItem Header="Browse shared folders" Command="{Binding BrowseCommand}" />
+                            <MenuItem Header="{x:Static r:Strings.Member_CopyAddress}" Command="{Binding CopyIpCommand}" />
+                            <MenuItem Header="{x:Static r:Strings.Member_Ping}" Command="{Binding PingCommand}" />
+                            <MenuItem Header="{x:Static r:Strings.Member_Browse}" Command="{Binding BrowseCommand}" />
                           </ContextMenu>
                         </Border.ContextMenu>
                         <StackPanel Spacing="6">

@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -39,7 +40,7 @@ internal static class MemberActions
             WorkingDirectory = Environment.SystemDirectory,
             Arguments = $"/d /k \"\"{ping}\" -t {address}\"",
         };
-        Run(start, "ping");
+        Run(start, Strings.Member_Ping);
     }
 
     /// <summary>The member's shared folders in File Explorer (\\address).</summary>
@@ -55,7 +56,7 @@ internal static class MemberActions
             UseShellExecute = false,
             Arguments = $"\\\\{address}",
         };
-        Run(start, "File Explorer");
+        Run(start, Strings.Member_Browse);
     }
 
     private static void Run(ProcessStartInfo start, string what)
@@ -66,7 +67,7 @@ internal static class MemberActions
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            Log.Warn($"Couldn't open {what}: {ex.Message}");
+            Log.Warn(Loc.F(Strings.Member_OpenFailed, what, ex.Message));
         }
     }
 }

@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using ChainMail.App.Services;
@@ -106,7 +107,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     internal UpdatesViewModel Updates { get; }
 
     /// <summary>The running node. Commands that need it are disabled while ChainMail is off.</summary>
-    internal MeshNode Node => _host.Node ?? throw new InvalidOperationException("ChainMail is off. Turn it on first.");
+    internal MeshNode Node => _host.Node ?? throw new InvalidOperationException(Strings.Main_IsOffError);
 
     public ObservableCollection<NetworkViewModel> Networks { get; } = [];
 
@@ -125,7 +126,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool CanTogglePower => !IsBusy;
 
-    public string PowerStatusText => IsBusy ? (IsOn ? "Turning off..." : "Turning on...") : IsOn ? "On" : "Off";
+    public string PowerStatusText => IsBusy ? (IsOn ? Strings.Power_TurningOff : Strings.Power_TurningOn) : IsOn ? Strings.Common_On : Strings.Common_Off;
 
     /// <summary>Bound to the header switch. Flipping it turns ChainMail on or off in the background.</summary>
     public bool PowerSwitch
@@ -167,7 +168,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            Log.Warn($"Couldn't copy to clipboard: {ex.Message}");
+            Log.Warn(Loc.F(Strings.Log_ClipboardFailed, ex.Message));
             return false;
         }
     }
@@ -178,7 +179,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Dialog = null;
     }
 
-    private void OpenDialog(DialogViewModel dialog)
+    internal void OpenDialog(DialogViewModel dialog)
     {
         (Dialog as IDisposable)?.Dispose();
         Dialog = dialog;
@@ -222,13 +223,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         DisplayName = snapshot.DisplayName;
         AdapterReady = snapshot.TunnelAvailable;
         AdapterMissing = on && !snapshot.TunnelAvailable;
-        AdapterStatus = snapshot.TunnelAvailable ? "Adapter ready" : on ? "No adapter" : "Adapter off";
+        AdapterStatus = snapshot.TunnelAvailable ? Strings.Adapter_Ready : on ? Strings.Adapter_Missing : Strings.Adapter_Off;
         AdapterProblem = on ? _host.AdapterProblem : null;
         PublicEndpoint = snapshot.PublicEndpoint;
-        UdpPortText = on ? $"UDP port {snapshot.UdpPort}" : "Not listening";
+        UdpPortText = on ? Loc.F(Strings.Main_UdpPort, snapshot.UdpPort) : Strings.Main_NotListening;
 
         NatWarning = snapshot.LooksSymmetricNat
-            ? "Your router gives each connection a different port. Direct connections may fail, so traffic may need to be relayed through another member."
+            ? Strings.Main_SymmetricNatWarning
             : null;
 
         for (int i = Networks.Count - 1; i >= 0; i--)
@@ -321,8 +322,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            Log.Error($"Couldn't turn ChainMail {(on ? "on" : "off")}: {ex}");
-            PowerError = $"ChainMail couldn't turn {(on ? "on" : "off")}: {ex.Message}";
+            Log.Error(Loc.F(on ? Strings.Power_TurnOnFailed : Strings.Power_TurnOffFailed, ex));
+            PowerError = Loc.F(on ? Strings.Power_TurnOnFailed : Strings.Power_TurnOffFailed, ex.Message);
         }
         finally
         {
@@ -373,9 +374,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         OpenDialog(new ConfirmDialogViewModel(
             this,
-            $"Leave \"{network.Name}\"?",
-            "The other members will see you leave. To come back you'll need a new invite from one of them.",
-            "Leave network",
+            Loc.F(Strings.Leave_Title, network.Name),
+            Strings.Leave_Text,
+            Strings.Main_Leave,
             () =>
             {
                 Node.LeaveNetwork(network.Id);

@@ -12,7 +12,8 @@
     <ApplicationIcon>Assets\chainmail.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Off so translations load; .NET then uses Windows' own language data (+0.25 MB). -->
+    <InvariantGlobalization>false</InvariantGlobalization>
     <!-- Required by [LibraryImport] P/Invoke source generation. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PublishAot>true</PublishAot>
@@ -50,6 +51,21 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+  <!--
+    All user-facing text. Strings.resx is English; a translation is a Strings.<language>.resx beside
+    it (for example Strings.it.resx) and shows up in Settings > Language automatically. The Strings
+    class is generated from it at build time.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Update="Resources\Strings.resx">
+      <StronglyTypedFileName>$(IntermediateOutputPath)Strings.Designer.cs</StronglyTypedFileName>
+      <StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
+      <StronglyTypedNamespace>ChainMail.App.Resources</StronglyTypedNamespace>
+      <StronglyTypedClassName>Strings</StronglyTypedClassName>
+      <PublicClass>true</PublicClass>
+    </EmbeddedResource>
   </ItemGroup>
 
   <!--

@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Mesh;
 using ChainMail.Core.Model;
@@ -44,7 +45,7 @@ public sealed partial class InviteDialogViewModel : DialogViewModel, IDisposable
     private string? _error;
 
     [ObservableProperty]
-    private string _copyLabel = "Copy";
+    private string _copyLabel = Strings.Common_Copy;
 
     public InviteDialogViewModel(MainWindowViewModel owner, NetworkViewModel network)
         : base(owner)
@@ -53,7 +54,7 @@ public sealed partial class InviteDialogViewModel : DialogViewModel, IDisposable
         _ = CreateAsync();
     }
 
-    public string Title => $"Invite someone to \"{_network.Name}\"";
+    public string Title => Loc.F(Strings.Invite_Title, _network.Name);
 
     public bool HasInvite => !IsCreating && !string.IsNullOrEmpty(InviteCode);
 
@@ -87,7 +88,7 @@ public sealed partial class InviteDialogViewModel : DialogViewModel, IDisposable
             IsConnecting = false;
             IsDone = true;
             string displayName = string.IsNullOrEmpty(member.Name) ? _joinerName : member.Name;
-            Status = $"{displayName} joined as {member.VirtualIp}.";
+            Status = Loc.F(Strings.Invite_Joined, displayName, member.VirtualIp);
         }
     }
 
@@ -129,7 +130,7 @@ public sealed partial class InviteDialogViewModel : DialogViewModel, IDisposable
         }
         catch (Exception ex)
         {
-            Log.Error($"Couldn't create invite: {ex}");
+            Log.Error(Loc.F(Strings.Invite_CreateFailed, ex));
             if (!_disposed)
             {
                 Error = ex.Message;
@@ -151,7 +152,7 @@ public sealed partial class InviteDialogViewModel : DialogViewModel, IDisposable
     {
         if (await Owner.CopyAsync(InviteCode))
         {
-            CopyLabel = "Copied";
+            CopyLabel = Strings.Common_Copied;
         }
     }
 
@@ -173,7 +174,7 @@ public sealed partial class InviteDialogViewModel : DialogViewModel, IDisposable
             _joinerName = Node.AcceptReplyCode(ReplyCode ?? "", out NodeId joinerId);
             _expectedJoinerId = joinerId;
             IsConnecting = true;
-            Status = $"Connecting to {_joinerName}. This usually takes a few seconds...";
+            Status = Loc.F(Strings.Invite_Connecting, _joinerName);
         }
         catch (Exception ex) when (ex is FormatException or InvalidOperationException)
         {

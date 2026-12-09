@@ -1,24 +1,25 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:r="using:ChainMail.App.Resources"
              xmlns:dlg="using:ChainMail.App.ViewModels.Dialogs"
              x:Class="ChainMail.App.Views.Dialogs.InviteDialog"
              x:DataType="dlg:InviteDialogViewModel">
   <StackPanel Spacing="10" Width="520">
     <TextBlock Text="{Binding Title}" Classes="h2" TextWrapping="Wrap" />
 
-    <TextBlock Classes="step" Text="1. Send this invite code to the person joining" />
+    <TextBlock Classes="step" Text="{x:Static r:Strings.Invite_Step1}" />
     <TextBlock Classes="muted small" TextWrapping="Wrap"
-               Text="Any chat app works. It lets one person in and expires in 30 minutes." />
+               Text="{x:Static r:Strings.Invite_Step1Note}" />
     <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsCreating}" />
     <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasInvite}">
       <TextBox Classes="code" Text="{Binding InviteCode}" IsReadOnly="True" Height="100" />
       <Button Grid.Column="1" Content="{Binding CopyLabel}" Command="{Binding CopyCommand}" VerticalAlignment="Top" Margin="8,0,0,0" MinWidth="76" />
     </Grid>
 
-    <TextBlock Classes="step" Text="2. Paste the reply code they send back" />
+    <TextBlock Classes="step" Text="{x:Static r:Strings.Invite_Step2}" />
     <Grid ColumnDefinitions="*,Auto">
       <TextBox Classes="code" Text="{Binding ReplyCode}" PlaceholderText="CMR2-..." Height="64" />
-      <Button Grid.Column="1" Content="Connect" Classes="accent" Command="{Binding ConnectCommand}"
+      <Button Grid.Column="1" Content="{x:Static r:Strings.Invite_Connect}" Classes="accent" Command="{Binding ConnectCommand}"
               IsEnabled="{Binding CanConnect}" VerticalAlignment="Top" Margin="8,0,0,0" MinWidth="76" />
     </Grid>
 
@@ -29,6 +30,6 @@
     <TextBlock Text="{Binding Status}" Classes="success" IsVisible="{Binding IsDone}" />
     <TextBlock Text="{Binding Error}" Classes="error" IsVisible="{Binding HasError}" />
 
-    <Button Content="Close" HorizontalAlignment="Right" Command="{Binding CloseCommand}" IsCancel="True" Margin="0,6,0,0" />
+    <Button Content="{x:Static r:Strings.Common_Close}" HorizontalAlignment="Right" Command="{Binding CloseCommand}" IsCancel="True" Margin="0,6,0,0" />
   </StackPanel>
 </UserControl>

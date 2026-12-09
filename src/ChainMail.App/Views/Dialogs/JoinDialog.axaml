@@ -1,13 +1,14 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:r="using:ChainMail.App.Resources"
              xmlns:dlg="using:ChainMail.App.ViewModels.Dialogs"
              x:Class="ChainMail.App.Views.Dialogs.JoinDialog"
              x:DataType="dlg:JoinDialogViewModel">
   <StackPanel Spacing="12" Width="520">
-    <TextBlock Text="Join a network" Classes="h2" />
+    <TextBlock Text="{x:Static r:Strings.Join_Title}" Classes="h2" />
 
     <StackPanel Spacing="10" IsVisible="{Binding IsEnterStep}">
-      <TextBlock Classes="muted" TextWrapping="Wrap" Text="Paste the invite code you were sent." />
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static r:Strings.Join_EnterText}" />
       <TextBox x:Name="InviteBox" Classes="code" Text="{Binding InviteCode}" PlaceholderText="CMI2-..." Height="100" />
       <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
     </StackPanel>
@@ -20,22 +21,22 @@
       </Grid>
       <StackPanel Orientation="Horizontal" Spacing="10">
         <ProgressBar IsIndeterminate="True" Width="70" VerticalAlignment="Center" />
-        <TextBlock Text="Waiting for them to paste it..." Classes="muted" VerticalAlignment="Center" />
+        <TextBlock Text="{x:Static r:Strings.Join_Waiting}" Classes="muted" VerticalAlignment="Center" />
       </StackPanel>
     </StackPanel>
 
     <StackPanel Spacing="8" IsVisible="{Binding IsDoneStep}">
       <TextBlock Text="{Binding DoneText}" Classes="success" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Start your game and look for LAN games, or connect to another member's address shown in the list." />
+                 Text="{x:Static r:Strings.Join_DoneHint}" />
     </StackPanel>
 
     <TextBlock Text="{Binding Error}" Classes="error" IsVisible="{Binding HasError}" />
 
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,4,0,0">
-      <Button Content="Cancel" Command="{Binding CloseCommand}" IsVisible="{Binding !IsDoneStep}" IsCancel="True" />
-      <Button Content="Join" Classes="accent" Command="{Binding JoinCommand}" IsVisible="{Binding IsEnterStep}" IsDefault="True" />
-      <Button Content="Done" Classes="accent" Command="{Binding CloseCommand}" IsVisible="{Binding IsDoneStep}" />
+      <Button Content="{x:Static r:Strings.Common_Cancel}" Command="{Binding CloseCommand}" IsVisible="{Binding !IsDoneStep}" IsCancel="True" />
+      <Button Content="{x:Static r:Strings.Join_Button}" Classes="accent" Command="{Binding JoinCommand}" IsVisible="{Binding IsEnterStep}" IsDefault="True" />
+      <Button Content="{x:Static r:Strings.Common_Done}" Classes="accent" Command="{Binding CloseCommand}" IsVisible="{Binding IsDoneStep}" />
     </StackPanel>
   </StackPanel>
 </UserControl>

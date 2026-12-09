@@ -301,7 +301,8 @@ internal sealed class UpdateService : IDisposable
 
     public void Dispose() => _http.Dispose();
 
-    private static void Start(string exePath, bool hidden)
+    /// <summary>Starts another copy, which waits for this one to exit before taking over.</summary>
+    public static void Start(string exePath, bool hidden)
     {
         var start = new ProcessStartInfo(exePath) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exePath)! };
         start.ArgumentList.Add(UpdatedArgument);
