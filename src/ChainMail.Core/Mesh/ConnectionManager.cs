@@ -16,6 +16,18 @@ internal sealed class ConnectionManager(MeshContext ctx)
     private MeshTimings T => ctx.Timings;
 
     /// <summary>Called by the handshake service (under the lock) when a session completes.</summary>
+    /// <summary>Forgets the sessions with a peer; the next tick starts reconnecting (if its network is on).</summary>
+    public void Disconnect(Peer peer, long now)
+    {
+        peer.DropSessions(ctx.Sessions, now);
+        peer.DisconnectedAt = now;
+        peer.NextHandshakeAt = now;
+        peer.HandshakeAttempts = 0;
+        peer.RttMs = -1;
+        peer.ClearNeighbors();
+        ctx.Gossip.MarkNeighborsChanged();
+    }
+
     public void OnSessionEstablished(Peer peer, Session session, PacketOrigin origin)
     {
         long now = MeshContext.Now;
@@ -167,13 +179,7 @@ internal sealed class ConnectionManager(MeshContext ctx)
             ctx.Log.Info(expired
                 ? Loc.F(CoreStrings.Peer_SessionExpired, network.Name, peer.DisplayName)
                 : Loc.F(CoreStrings.Peer_Lost, network.Name, peer.DisplayName));
-            peer.DropSessions(ctx.Sessions, now);
-            peer.DisconnectedAt = now;
-            peer.NextHandshakeAt = now;
-            peer.HandshakeAttempts = 0;
-            peer.RttMs = -1;
-            peer.ClearNeighbors();
-            ctx.Gossip.MarkNeighborsChanged();
+            Disconnect(peer, now);
         }
 
         if (!alive)

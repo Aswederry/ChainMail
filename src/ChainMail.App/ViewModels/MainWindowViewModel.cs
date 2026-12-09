@@ -271,7 +271,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             if (item is null)
             {
-                item = new NetworkViewModel(network.Id, CopyAsync);
+                item = new NetworkViewModel(network.Id, CopyAsync, SetNetworkOn);
                 Networks.Insert(Math.Min(i, Networks.Count), item);
             }
 
@@ -355,7 +355,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private bool CanUseSelectedNetwork() => CanUseNetwork && SelectedNetwork is not null;
 
-    [RelayCommand(CanExecute = nameof(CanUseSelectedNetwork))]
+    private bool CanInvite() => CanUseSelectedNetwork() && SelectedNetwork!.IsOn;
+
+    [RelayCommand(CanExecute = nameof(CanInvite))]
     private void Invite()
     {
         if (SelectedNetwork is { IsJoining: false } network)
@@ -382,6 +384,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 Node.LeaveNetwork(network.Id);
                 Refresh();
             }));
+    }
+
+    private void SetNetworkOn(NetworkId id, bool on)
+    {
+        try
+        {
+            Node.SetNetworkOn(id, on);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Log.Warn(ex.Message);
+        }
+
+        Refresh();
+        InviteCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand(CanExecute = nameof(CanTogglePower))]

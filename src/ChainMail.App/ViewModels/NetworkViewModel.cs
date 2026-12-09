@@ -6,8 +6,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace ChainMail.App.ViewModels;
 
-public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bool>> copy) : ObservableObject
+public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bool>> copy, Action<NetworkId, bool> setOn) : ObservableObject
 {
+    private bool _isOn = true;
+
     [ObservableProperty]
     private string _name = "";
 
@@ -25,6 +27,7 @@ public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bo
 
     private bool _hasSummary;
     private bool _lastIsJoining;
+    private bool _lastIsOn;
     private string _lastMyIp = "";
     private int _lastOnline;
     private int _lastMemberCount;
@@ -36,12 +39,32 @@ public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bo
 
     public bool HasMembers => Members.Count > 0;
 
+    /// <summary>The network's own on/off switch. Setting it switches the network; snapshots only report.</summary>
+    public bool IsOn
+    {
+        get => _isOn;
+        set
+        {
+            if (_isOn != value)
+            {
+                _isOn = value;
+                OnPropertyChanged();
+                setOn(Id, value);
+            }
+        }
+    }
+
     public void Update(NetworkSnapshot snapshot)
     {
         Name = snapshot.Name;
         MyIp = snapshot.MyIp;
         Subnet = snapshot.Subnet;
         IsJoining = snapshot.IsJoining;
+        if (_isOn != snapshot.IsOn)
+        {
+            _isOn = snapshot.IsOn;
+            OnPropertyChanged(nameof(IsOn));
+        }
 
         int online = 0;
         for (int i = 0; i < snapshot.Members.Count; i++)
@@ -52,15 +75,18 @@ public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bo
             }
         }
 
-        if (!_hasSummary || _lastIsJoining != snapshot.IsJoining || _lastMyIp != snapshot.MyIp || _lastOnline != online || _lastMemberCount != snapshot.Members.Count)
+        if (!_hasSummary || _lastIsJoining != snapshot.IsJoining || _lastIsOn != snapshot.IsOn || _lastMyIp != snapshot.MyIp || _lastOnline != online || _lastMemberCount != snapshot.Members.Count)
         {
             _hasSummary = true;
             _lastIsJoining = snapshot.IsJoining;
+            _lastIsOn = snapshot.IsOn;
             _lastMyIp = snapshot.MyIp;
             _lastOnline = online;
             _lastMemberCount = snapshot.Members.Count;
             Summary = snapshot.IsJoining
                 ? Strings.Network_Joining
+                : !snapshot.IsOn
+                    ? Loc.F(Strings.Network_SummaryOff, MyIp)
                 : snapshot.Members.Count == 0
                     ? Loc.F(Strings.Network_SummaryAlone, MyIp)
                     : Loc.F(Strings.Network_Summary, MyIp, online, snapshot.Members.Count);

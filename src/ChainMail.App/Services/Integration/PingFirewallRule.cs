@@ -94,7 +94,7 @@ internal sealed class PingFirewallRule : IDisposable
         foreach (NetworkSnapshot network in snapshot.Networks)
         {
             // Both come from the mesh; only strictly valid values reach the command line.
-            if (network.IsJoining || !TryParseIPv4(network.MyIp, out string myIp) || !TryParseSubnet(network.Subnet, out string subnet))
+            if (network.IsJoining || !network.IsOn || !TryParseIPv4(network.MyIp, out string myIp) || !TryParseSubnet(network.Subnet, out string subnet))
             {
                 continue;
             }

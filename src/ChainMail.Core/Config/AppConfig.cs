@@ -95,6 +95,9 @@ public sealed class NetworkConfig
 
     public ulong SelfVersion { get; set; }
 
+    /// <summary>Switched off by the user: kept, but not connected.</summary>
+    public bool Off { get; set; }
+
     public List<MemberConfig> Members
     {
         get => _members;

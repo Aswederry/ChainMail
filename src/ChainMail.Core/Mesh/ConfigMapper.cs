@@ -38,7 +38,7 @@ internal static class ConfigMapper
             MarkAdapterPrivate = settings.MarkAdapterPrivate,
         };
 
-        foreach (MeshNetwork network in ctx.Networks.Values)
+        foreach (MeshNetwork network in ctx.Networks.Values.Concat(ctx.PausedNetworks.Values))
         {
             if (network.IsJoining || network.Psk.Length != ControlMessages.PskSize)
             {
@@ -53,6 +53,7 @@ internal static class ConfigMapper
                 Subnet = IPv4.Format(network.SubnetBase),
                 MyIp = IPv4.Format(network.MyIp),
                 SelfVersion = network.Self.Version,
+                Off = ctx.PausedNetworks.ContainsKey(network.Id),
             };
 
             foreach (Peer peer in network.Peers.Values)
@@ -117,6 +118,11 @@ internal static class ConfigMapper
                         throw new FormatException("duplicate subnet");
                     }
 
+                    if (ctx.Networks.ContainsKey(networkId) || ctx.PausedNetworks.ContainsKey(networkId))
+                    {
+                        throw new FormatException("duplicate network");
+                    }
+
                     var network = new MeshNetwork(networkId, cleanName);
                     network.SetPsk(psk);
                     network.SubnetBase = subnet;
@@ -141,7 +147,7 @@ internal static class ConfigMapper
                         RestoreMember(ctx, network, member, now);
                     }
 
-                    ctx.Networks[network.Id] = network;
+                    (saved.Off ? ctx.PausedNetworks : ctx.Networks)[network.Id] = network;
                 }
                 finally
                 {

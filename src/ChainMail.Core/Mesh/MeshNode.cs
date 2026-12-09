@@ -199,7 +199,7 @@ public sealed class MeshNode : IDisposable
                 CryptographicOperations.ZeroMemory(psk);
             }
 
-            network.SubnetBase = AddressAllocator.PickSubnet(_ctx.Networks.Values.Select(n => n.SubnetBase).ToList(), localAddresses);
+            network.SubnetBase = AddressAllocator.PickSubnet(_ctx.AllSubnets.ToList(), localAddresses);
             network.MyIp = AddressAllocator.AllocateHost(network, Id);
             network.Self = new MemberRecord
             {
@@ -236,6 +236,15 @@ public sealed class MeshNode : IDisposable
     {
         lock (_ctx.Sync)
         {
+            if (_ctx.PausedNetworks.Remove(id, out MeshNetwork? paused))
+            {
+                // Nobody is connected to tell, so the other members keep listing this computer as offline.
+                paused.ZeroPsk();
+                _ctx.MarkDirty();
+                _ctx.Log.Info(Loc.F(CoreStrings.Node_Left, paused.Name));
+                return;
+            }
+
             if (!_ctx.Networks.TryGetValue(id, out MeshNetwork? network))
             {
                 return;
@@ -261,6 +270,59 @@ public sealed class MeshNode : IDisposable
             _ctx.Networks.Remove(id);
             _ctx.TopologyChanged(tagKeysChanged: true);
             _ctx.Log.Info(Loc.F(CoreStrings.Node_Left, network.Name));
+        }
+
+        _wake.Set();
+    }
+
+    /// <summary>
+    /// Switches one network off or back on without leaving it. While off, its address is removed from
+    /// the adapter, its members are disconnected and their packets ignored, so they see this computer
+    /// as offline. Saved, so it stays off after a restart.
+    /// </summary>
+    public void SetNetworkOn(NetworkId id, bool on)
+    {
+        lock (_ctx.Sync)
+        {
+            if (on)
+            {
+                if (!_ctx.PausedNetworks.Remove(id, out MeshNetwork? network))
+                {
+                    return;
+                }
+
+                _ctx.Networks[id] = network;
+                _ctx.ApplyAdapterAddress(network);
+                if (network.Self.Name != _ctx.DisplayName)
+                {
+                    _ctx.Gossip.UpdateSelf(network, r => r with { Name = _ctx.DisplayName });
+                }
+
+                _ctx.Log.Info(Loc.F(CoreStrings.Node_NetworkOn, network.Name));
+            }
+            else
+            {
+                if (!_ctx.Networks.TryGetValue(id, out MeshNetwork? network) || network.IsJoining)
+                {
+                    return;
+                }
+
+                long now = MeshContext.Now;
+                foreach (Peer peer in network.Peers.Values)
+                {
+                    _ctx.Handshakes.CancelFor(peer);
+                    _ctx.Connections.Disconnect(peer, now);
+                }
+
+                _ctx.Invites.RemoveFor(network);
+                _ctx.RemoveAdapterAddress(network);
+                _ctx.Networks.Remove(id);
+                _ctx.PausedNetworks[id] = network;
+                _ctx.Log.Info(Loc.F(CoreStrings.Node_NetworkOff, network.Name));
+            }
+
+            _ctx.TopologyChanged(tagKeysChanged: true);
+            _ctx.MarkDirty();
         }
 
         _wake.Set();
@@ -307,19 +369,20 @@ public sealed class MeshNode : IDisposable
         {
             long now = MeshContext.Now;
             MeshTimings t = _ctx.Timings;
-            int networkCount = _ctx.Networks.Count;
+            int networkCount = _ctx.Networks.Count + _ctx.PausedNetworks.Count;
             NetworkSnapshot[] networks = networkCount == 0 ? [] : new NetworkSnapshot[networkCount];
             int ni = 0;
-            foreach (MeshNetwork n in _ctx.Networks.Values)
+            foreach (MeshNetwork n in _ctx.PausedNetworks.Count == 0 ? _ctx.Networks.Values : _ctx.Networks.Values.Concat(_ctx.PausedNetworks.Values))
             {
                 Peer[] peerArray = n.PeerArray;
+                bool isOn = !_ctx.PausedNetworks.ContainsKey(n.Id);
                 MemberSnapshot[] members;
                 if (!n.IsJoining)
                 {
                     members = peerArray.Length == 0 ? [] : new MemberSnapshot[peerArray.Length];
                     for (int i = 0; i < peerArray.Length; i++)
                     {
-                        members[i] = Describe(peerArray[i], now, t);
+                        members[i] = Describe(peerArray[i], now, t, isOn);
                     }
                 }
                 else
@@ -339,7 +402,7 @@ public sealed class MeshNode : IDisposable
                     {
                         if (peerArray[i].Record.Version > 0)
                         {
-                            members[mi++] = Describe(peerArray[i], now, t);
+                            members[mi++] = Describe(peerArray[i], now, t, isOn);
                         }
                     }
                 }
@@ -356,7 +419,8 @@ public sealed class MeshNode : IDisposable
                     n.MyIpText,
                     n.SubnetText,
                     n.IsJoining,
-                    members);
+                    members,
+                    isOn);
             }
 
             if (networks.Length > 1)
@@ -415,7 +479,7 @@ public sealed class MeshNode : IDisposable
             _ctx.Sessions.DisposeAll();
             _ctx.Invites.Dispose();
             _ctx.Joins.Dispose();
-            foreach (MeshNetwork network in _ctx.Networks.Values)
+            foreach (MeshNetwork network in _ctx.Networks.Values.Concat(_ctx.PausedNetworks.Values))
             {
                 network.ZeroPsk();
             }
@@ -443,7 +507,7 @@ public sealed class MeshNode : IDisposable
         return true;
     }
 
-    private static MemberSnapshot Describe(Peer peer, long now, MeshTimings t)
+    private static MemberSnapshot Describe(Peer peer, long now, MeshTimings t, bool networkOn)
     {
         bool alive = peer.IsAlive(now, t.SessionTimeoutMs);
         PeerStatus status;
@@ -466,8 +530,8 @@ public sealed class MeshNode : IDisposable
         }
         else
         {
-            status = now - peer.DisconnectedAt < 60_000 ? PeerStatus.Connecting : PeerStatus.Offline;
-            path = status == PeerStatus.Connecting ? "Connecting..." : "Offline";
+            status = networkOn && now - peer.DisconnectedAt < 60_000 ? PeerStatus.Connecting : PeerStatus.Offline;
+            path = status == PeerStatus.Connecting ? CoreStrings.Path_Connecting : CoreStrings.Path_Offline;
         }
 
         return new MemberSnapshot(

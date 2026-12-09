@@ -74,6 +74,11 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
     {
         lock (ctx.Sync)
         {
+            if (ctx.PausedNetworks.ContainsKey(networkId))
+            {
+                throw new InvalidOperationException(CoreStrings.Invite_NetworkOff);
+            }
+
             if (!ctx.Networks.TryGetValue(networkId, out MeshNetwork? network) || network.IsJoining)
             {
                 throw new InvalidOperationException(CoreStrings.Invite_NotMember);

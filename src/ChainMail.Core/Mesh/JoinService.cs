@@ -106,6 +106,12 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
                 throw new InvalidOperationException(CoreStrings.Join_AlreadyMember);
             }
 
+            if (ctx.PausedNetworks.ContainsKey(invite.NetworkId))
+            {
+                CryptographicOperations.ZeroMemory(invite.Secret);
+                throw new InvalidOperationException(CoreStrings.Join_AlreadyMemberOff);
+            }
+
             JoinAttempt? sameInvite = _attempts.Find(a => a.Invite.InviteId == invite.InviteId);
             if (sameInvite is not null)
             {
@@ -259,7 +265,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
                 return;
             }
 
-            if (ctx.Networks.Values.Any(n => n != network && n.SubnetBase == welcome.SubnetBase))
+            if (ctx.Networks.Values.Any(n => n != network && n.SubnetBase == welcome.SubnetBase) || ctx.PausedNetworks.Values.Any(n => n.SubnetBase == welcome.SubnetBase))
             {
                 Fail(attempt, CoreStrings.Join_RangeInUse);
                 return;

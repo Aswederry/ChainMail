@@ -60,6 +60,16 @@ internal sealed class MeshContext
     public PublicAddressTracker PublicAddresses { get; } = new();
     public Dictionary<NetworkId, MeshNetwork> Networks { get; } = new();
 
+    /// <summary>
+    /// Networks switched off by the user. They're kept (key, members, address) but take no part in
+    /// anything: they're absent from <see cref="Networks"/>, so their packets aren't recognized and
+    /// nothing is sent to their members.
+    /// </summary>
+    public Dictionary<NetworkId, MeshNetwork> PausedNetworks { get; } = new();
+
+    /// <summary>Address ranges of every network, switched off or not.</summary>
+    public IEnumerable<uint> AllSubnets => Networks.Values.Concat(PausedNetworks.Values).Select(static n => n.SubnetBase);
+
     public string DisplayName { get; set; } = "";
     public IReadOnlyList<string> StunServers { get; set; } = [];
     public bool ConfigDirty { get; private set; }

@@ -768,4 +768,14 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
   <data name="Update_NotHttps" xml:space="preserve">
     <value>A release download was redirected to a connection without HTTPS.</value>
   </data>
+  <data name="Network_SummaryOff" xml:space="preserve">
+    <value>{0} · switched off</value>
+    <comment>{0} is this computer's address.</comment>
+  </data>
+  <data name="Main_NetworkSwitchTip" xml:space="preserve">
+    <value>Switches this network off or on without leaving it. While it is off, its members cannot be reached and see this computer as offline.</value>
+  </data>
+  <data name="Main_NetworkOffNotice" xml:space="preserve">
+    <value>This network is switched off. Its members cannot be reached and see this computer as offline.</value>
+  </data>
 </root>

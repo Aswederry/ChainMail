@@ -132,7 +132,7 @@
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:NetworkViewModel">
                     <StackPanel Spacing="2" Margin="4,6">
-                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Classes.muted="{Binding !IsOn}" />
                       <TextBlock Text="{Binding Summary}" Classes="muted small" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                   </DataTemplate>
@@ -164,11 +164,17 @@
                 </StackPanel>
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                <ToggleSwitch IsChecked="{Binding SelectedNetwork.IsOn, FallbackValue=True}" IsEnabled="{Binding CanUseNetwork}"
+                              IsVisible="{Binding !SelectedNetwork.IsJoining, FallbackValue=False}"
+                              OnContent="{x:Static r:Strings.Common_On}" OffContent="{x:Static r:Strings.Common_Off}" MinWidth="0" Margin="0,0,6,0"
+                              VerticalAlignment="Center" ToolTip.Tip="{x:Static r:Strings.Main_NetworkSwitchTip}" />
                 <Button Classes="accent" Content="{x:Static r:Strings.Main_Invite}" Command="{Binding InviteCommand}" />
                 <Button Content="{x:Static r:Strings.Main_Leave}" Command="{Binding LeaveCommand}" />
               </StackPanel>
             </Grid>
 
+            <TextBlock DockPanel.Dock="Top" Classes="muted" TextWrapping="Wrap" Margin="0,0,0,14"
+                       IsVisible="{Binding !SelectedNetwork.IsOn, FallbackValue=False}" Text="{x:Static r:Strings.Main_NetworkOffNotice}" />
             <TextBlock DockPanel.Dock="Top" Text="{x:Static r:Strings.Main_MembersHeading}" Classes="section" Margin="0,0,0,10" />
             <Panel>
               <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !SelectedNetwork.HasMembers, FallbackValue=False}"

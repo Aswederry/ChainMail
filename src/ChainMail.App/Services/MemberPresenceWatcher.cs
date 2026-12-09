@@ -19,6 +19,7 @@ internal sealed class MemberPresenceWatcher : IDisposable
     private readonly NodeHost _host;
     private readonly Timer _timer;
     private readonly Dictionary<(NetworkId, NodeId), bool> _online = [];
+    private readonly Dictionary<NetworkId, DateTime> _networkOnSince = [];
     private readonly Lock _gate = new();
     private DateTime _onSince = DateTime.MaxValue;
 
@@ -43,6 +44,7 @@ internal sealed class MemberPresenceWatcher : IDisposable
             {
                 _onSince = DateTime.MaxValue;
                 _online.Clear();
+                _networkOnSince.Clear();
                 return;
             }
 
@@ -63,12 +65,23 @@ internal sealed class MemberPresenceWatcher : IDisposable
             }
 
             var seen = new HashSet<(NetworkId, NodeId)>();
+            var seenNetworks = new HashSet<NetworkId>();
+            DateTime now = DateTime.UtcNow;
             foreach (NetworkSnapshot network in snapshot.Networks)
             {
-                if (network.IsJoining)
+                if (network.IsJoining || !network.IsOn)
                 {
-                    continue;
+                    continue; // a switched-off network's members are forgotten quietly
                 }
+
+                // A network that was just switched on reconnects everyone at once: no burst of notifications.
+                seenNetworks.Add(network.Id);
+                if (!_networkOnSince.TryGetValue(network.Id, out DateTime networkOnSince))
+                {
+                    _networkOnSince[network.Id] = networkOnSince = now;
+                }
+
+                bool announceHere = announce && now - networkOnSince >= StartupGrace;
 
                 foreach (MemberSnapshot member in network.Members)
                 {
@@ -77,7 +90,7 @@ internal sealed class MemberPresenceWatcher : IDisposable
                     bool online = member.Status is PeerStatus.Direct or PeerStatus.Relayed;
                     bool known = _online.TryGetValue(key, out bool wasOnline);
                     _online[key] = online;
-                    if (!announce || online == (known && wasOnline) || (!known && !online))
+                    if (!announceHere || online == (known && wasOnline) || (!known && !online))
                     {
                         continue;
                     }
@@ -89,6 +102,11 @@ internal sealed class MemberPresenceWatcher : IDisposable
             foreach (var key in _online.Keys.Where(k => !seen.Contains(k)).ToList())
             {
                 _online.Remove(key);
+            }
+
+            foreach (NetworkId id in _networkOnSince.Keys.Where(k => !seenNetworks.Contains(k)).ToList())
+            {
+                _networkOnSince.Remove(id);
             }
         }
 

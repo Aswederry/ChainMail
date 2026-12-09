@@ -334,4 +334,24 @@
     <value>The ChainMail adapter could not be marked as a private network{0}. Windows Firewall may block games hosted on this computer.</value>
     <comment>{0} is empty or a technical code in parentheses, with a leading space.</comment>
   </data>
+  <data name="Node_NetworkOn" xml:space="preserve">
+    <value>“{0}” was switched on.</value>
+    <comment>{0} is a network name.</comment>
+  </data>
+  <data name="Node_NetworkOff" xml:space="preserve">
+    <value>“{0}” was switched off. Its members see this computer as offline until it is switched on again.</value>
+    <comment>{0} is a network name.</comment>
+  </data>
+  <data name="Join_AlreadyMemberOff" xml:space="preserve">
+    <value>This computer is already a member of this network, which is currently switched off. It can be switched on in the network list.</value>
+  </data>
+  <data name="Invite_NetworkOff" xml:space="preserve">
+    <value>The network is switched off. Invites can be created once it is switched on.</value>
+  </data>
+  <data name="Path_Connecting" xml:space="preserve">
+    <value>Connecting…</value>
+  </data>
+  <data name="Path_Offline" xml:space="preserve">
+    <value>Offline</value>
+  </data>
 </root>

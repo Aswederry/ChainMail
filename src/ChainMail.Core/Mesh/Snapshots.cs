@@ -33,7 +33,8 @@ public sealed record NetworkSnapshot(
     string MyIp,
     string Subnet,
     bool IsJoining,
-    IReadOnlyList<MemberSnapshot> Members);
+    IReadOnlyList<MemberSnapshot> Members,
+    bool IsOn = true);
 
 public sealed record NodeSnapshot(
     NodeId Id,
