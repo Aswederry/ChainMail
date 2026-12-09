@@ -11,19 +11,37 @@ namespace ChainMail.Core.Crypto;
 /// </summary>
 internal sealed class P256Key : IDisposable
 {
-    private nint _handle;
+    private readonly nint _handle;
+
+    // One reference for the owner, one more for each native call in progress (like SafeHandle): the
+    // handle is destroyed only when the last is released, never while bcrypt.dll is still using it.
+    private int _references = 1;
+    private int _disposed;
 
     internal P256Key(nint handle) => _handle = handle;
 
-    internal nint Handle
+    /// <summary>
+    /// The handle for one native call. Keeps the key alive and undestroyed until disposed:
+    /// <c>using P256Key.Lease lease = key.Acquire();</c>
+    /// </summary>
+    internal Lease Acquire()
     {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get
+        while (true)
         {
-            nint h = Volatile.Read(ref _handle);
-            ObjectDisposedException.ThrowIf(h == 0, this);
-            return h;
+            int references = Volatile.Read(ref _references);
+            ObjectDisposedException.ThrowIf(references == 0 || Volatile.Read(ref _disposed) != 0, this);
+            if (Interlocked.CompareExchange(ref _references, references + 1, references) == references)
+            {
+                return new Lease(this);
+            }
         }
+    }
+
+    internal readonly ref struct Lease(P256Key key)
+    {
+        public nint Handle => key._handle;
+
+        public void Dispose() => key.Release();
     }
 
     ~P256Key() => DisposeCore();
@@ -36,10 +54,17 @@ internal sealed class P256Key : IDisposable
 
     private void DisposeCore()
     {
-        nint h = Interlocked.Exchange(ref _handle, 0);
-        if (h != 0)
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            P256.DestroyKeyHandle(h);
+            Release(); // the owner's reference
+        }
+    }
+
+    private void Release()
+    {
+        if (Interlocked.Decrement(ref _references) == 0 && _handle != 0)
+        {
+            P256.DestroyKeyHandle(_handle);
         }
     }
 }
@@ -140,7 +165,8 @@ internal static partial class P256
         Span<byte> blob = stackalloc byte[EccPublicBlobSize];
         fixed (byte* pBlob = blob)
         {
-            int status = BCryptExportKey(key.Handle, 0, "ECCPUBLICBLOB", pBlob, EccPublicBlobSize, out uint written, 0);
+            using P256Key.Lease lease = key.Acquire();
+            int status = BCryptExportKey(lease.Handle, 0, "ECCPUBLICBLOB", pBlob, EccPublicBlobSize, out uint written, 0);
             if (status != 0 || written != EccPublicBlobSize)
             {
                 throw new CryptographicException($"BCryptExportKey(ECCPUBLICBLOB) failed (0x{status:X8}).");
@@ -163,7 +189,8 @@ internal static partial class P256
         {
             fixed (byte* pBlob = blob)
             {
-                int status = BCryptExportKey(key.Handle, 0, "ECCPRIVATEBLOB", pBlob, EccPrivateBlobSize, out uint written, 0);
+                using P256Key.Lease lease = key.Acquire();
+                int status = BCryptExportKey(lease.Handle, 0, "ECCPRIVATEBLOB", pBlob, EccPrivateBlobSize, out uint written, 0);
                 if (status != 0 || written != EccPrivateBlobSize)
                 {
                     throw new CryptographicException($"BCryptExportKey(ECCPRIVATEBLOB) failed (0x{status:X8}).");
@@ -192,7 +219,8 @@ internal static partial class P256
         {
             fixed (byte* pBlob = blob)
             {
-                int status = BCryptExportKey(key.Handle, 0, "ECCPRIVATEBLOB", pBlob, EccPrivateBlobSize, out uint written, 0);
+                using P256Key.Lease lease = key.Acquire();
+                int status = BCryptExportKey(lease.Handle, 0, "ECCPRIVATEBLOB", pBlob, EccPrivateBlobSize, out uint written, 0);
                 if (status != 0 || written != EccPrivateBlobSize)
                 {
                     throw new CryptographicException($"BCryptExportKey(ECCPRIVATEBLOB) failed (0x{status:X8}).");
@@ -236,7 +264,8 @@ internal static partial class P256
         fixed (byte* pHash = hash)
         fixed (byte* pSig = signature)
         {
-            int status = BCryptSignHash(key.Handle, 0, pHash, 32, pSig, SignatureSize, out uint written, 0);
+            using P256Key.Lease lease = key.Acquire();
+            int status = BCryptSignHash(lease.Handle, 0, pHash, 32, pSig, SignatureSize, out uint written, 0);
             if (status != 0 || written != SignatureSize)
             {
                 throw new CryptographicException($"BCryptSignHash failed (0x{status:X8}).");
@@ -343,8 +372,10 @@ internal static partial class P256
                 }
             }
 
-            return TryAgreeWithPublicHandle(localFirst.Handle, pubHandle, firstDestination) &&
-                   TryAgreeWithPublicHandle(localSecond.Handle, pubHandle, secondDestination);
+            using P256Key.Lease first = localFirst.Acquire();
+            using P256Key.Lease second = localSecond.Acquire();
+            return TryAgreeWithPublicHandle(first.Handle, pubHandle, firstDestination) &&
+                   TryAgreeWithPublicHandle(second.Handle, pubHandle, secondDestination);
         }
         finally
         {
@@ -376,7 +407,8 @@ internal static partial class P256
                 }
             }
 
-            return TryAgreeWithPublicHandle(local.Handle, pubHandle, destination);
+            using P256Key.Lease lease = local.Acquire();
+            return TryAgreeWithPublicHandle(lease.Handle, pubHandle, destination);
         }
         finally
         {
