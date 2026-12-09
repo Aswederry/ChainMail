@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Diagnostics;
 using System.Security;
 using System.Text;
@@ -29,7 +30,7 @@ internal static class StartupTask
         {
             if (RunSchtasks(["/Create", "/TN", TaskName, "/XML", xmlPath, "/F"], out string output) != 0)
             {
-                throw new InvalidOperationException($"Windows couldn't create the sign-in task: {output.Trim()}");
+                throw new InvalidOperationException(Loc.F(Strings.Startup_TaskCreateFailed, output.Trim()));
             }
         }
         finally
@@ -42,7 +43,7 @@ internal static class StartupTask
     {
         if (IsRegistered() && RunSchtasks(["/Delete", "/TN", TaskName, "/F"], out string output) != 0)
         {
-            throw new InvalidOperationException($"Windows couldn't remove the sign-in task: {output.Trim()}");
+            throw new InvalidOperationException(Loc.F(Strings.Startup_TaskRemoveFailed, output.Trim()));
         }
 
         AppInstall.RemoveIfUnused();

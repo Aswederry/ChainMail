@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.ComponentModel;
 using ChainMail.App.Services.Shell;
 using ChainMail.App.ViewModels;
@@ -34,10 +35,10 @@ internal sealed class TrayIconController : IDisposable
         _icon.Clicked += showWindow;
         _icon.MenuProvider = () =>
         [
-            new TrayMenuItem("Open ChainMail", showWindow),
-            new TrayMenuItem(_viewModel.IsOn ? "Turn off" : "Turn on", () => _ = _viewModel.SetPowerAsync(!_viewModel.IsOn), !_viewModel.IsBusy),
+            new TrayMenuItem(Strings.Tray_Open, showWindow),
+            new TrayMenuItem(_viewModel.IsOn ? Strings.Tray_TurnOff : Strings.Main_TurnOn, () => _ = _viewModel.SetPowerAsync(!_viewModel.IsOn), !_viewModel.IsBusy),
             TrayMenuItem.Separator,
-            new TrayMenuItem("Quit ChainMail", quit),
+            new TrayMenuItem(Strings.Tray_Quit, quit),
         ];
 
         _viewModel.PropertyChanged += OnViewModelChanged;
@@ -76,5 +77,5 @@ internal sealed class TrayIconController : IDisposable
     }
 
     private void Update() =>
-        _icon.SetIcon(_viewModel.IsOn ? _onIcon : _offIcon, $"ChainMail ({_viewModel.PowerStatusText.TrimEnd('.').ToLowerInvariant()})");
+        _icon.SetIcon(_viewModel.IsOn ? _onIcon : _offIcon, Loc.F(Strings.Tray_Tooltip, _viewModel.PowerStatusText));
 }

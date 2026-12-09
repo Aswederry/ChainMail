@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -13,6 +14,8 @@ namespace ChainMail.App;
 
 public partial class App : Application
 {
+    private const string T = "ChainMail";
+
     private NodeHost? _host;
     private MainWindowViewModel? _viewModel;
     private MainWindow? _window;
@@ -33,14 +36,14 @@ public partial class App : Application
             }
             catch (Exception ex)
             {
-                Log.Error($"ChainMail couldn't start: {ex}");
+                Log.Error(Loc.F(Strings.Startup_Failed, ex));
                 if (Services.Updates.UpdateService.TryRollBack(desktop.Args ?? []))
                 {
                     desktop.Shutdown(3);
                     return;
                 }
 
-                NativeDialogs.ShowError("ChainMail", $"ChainMail couldn't start.\n\n{ex.Message}");
+                NativeDialogs.ShowError(T, Loc.F(Strings.Startup_Failed, ex.Message));
                 desktop.Shutdown(3);
                 return;
             }
@@ -71,8 +74,8 @@ public partial class App : Application
                     }
                 };
                 _updates.UpdateFound += version => tray.ShowNotification(
-                    "ChainMail update available",
-                    $"Version {version} is ready to install. Click to open ChainMail and update.",
+                    Strings.Update_NotificationTitle,
+                    Loc.F(Strings.Update_NotificationText, version),
                     ShowWindow);
                 _presence = new MemberPresenceWatcher(_host);
                 _presence.Changed += (title, text) => Dispatcher.UIThread.Post(() =>
@@ -85,7 +88,7 @@ public partial class App : Application
             }
             catch (Exception ex)
             {
-                Log.Warn($"Couldn't add the notification-area icon: {ex.Message}");
+                Log.Warn(Loc.F(Strings.Tray_AddFailed, ex.Message));
             }
 
             // Started at sign-in: stay in the tray (or minimized on the taskbar when there's no tray icon).

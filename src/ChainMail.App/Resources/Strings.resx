@@ -497,4 +497,275 @@
     <value>“{0}” could not be opened: {1}</value>
     <comment>{0} is a menu item name, {1} an error message.</comment>
   </data>
+  <data name="Startup_Failed" xml:space="preserve">
+    <value>ChainMail could not start: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Update_NotificationTitle" xml:space="preserve">
+    <value>ChainMail update available</value>
+  </data>
+  <data name="Update_NotificationText" xml:space="preserve">
+    <value>Version {0} is ready to install. Selecting this notification opens ChainMail.</value>
+    <comment>{0} is a version number.</comment>
+  </data>
+  <data name="Tray_AddFailed" xml:space="preserve">
+    <value>The notification area icon could not be added: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Startup_HardeningFailed" xml:space="preserve">
+    <value>ChainMail could not secure its runtime environment.
+
+{0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Uninstall_QuitFirst" xml:space="preserve">
+    <value>ChainMail is still running. It must be closed before it can be uninstalled: right-click its icon in the notification area and select “Quit ChainMail”.</value>
+  </data>
+  <data name="Startup_AlreadyRunning" xml:space="preserve">
+    <value>ChainMail is already running. Its icon is in the notification area of the taskbar.</value>
+  </data>
+  <data name="Startup_InstanceCheckFailed" xml:space="preserve">
+    <value>ChainMail could not determine whether another copy is running.
+
+{0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Startup_DataFolderFailed" xml:space="preserve">
+    <value>ChainMail could not prepare its data folder ({0}).
+
+{1}</value>
+    <comment>{0} is a folder path, {1} an error message.</comment>
+  </data>
+  <data name="Startup_Starting" xml:space="preserve">
+    <value>ChainMail {0} is starting.</value>
+    <comment>{0} is a version number.</comment>
+  </data>
+  <data name="Startup_UnpackFailed" xml:space="preserve">
+    <value>ChainMail could not unpack its components to {0}.
+
+{1}</value>
+    <comment>{0} is a folder path, {1} an error message.</comment>
+  </data>
+  <data name="Startup_UnhandledError" xml:space="preserve">
+    <value>Unhandled error: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Startup_StoppedLog" xml:space="preserve">
+    <value>ChainMail stopped because of an error: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Startup_Stopped" xml:space="preserve">
+    <value>ChainMail stopped because of an error:
+
+{0}
+
+Details are recorded in {1}</value>
+    <comment>{0} is an error message, {1} a file path.</comment>
+  </data>
+  <data name="Tray_Open" xml:space="preserve">
+    <value>Open ChainMail</value>
+  </data>
+  <data name="Tray_TurnOff" xml:space="preserve">
+    <value>Turn off</value>
+  </data>
+  <data name="Tray_Quit" xml:space="preserve">
+    <value>Quit ChainMail</value>
+  </data>
+  <data name="Tray_Tooltip" xml:space="preserve">
+    <value>ChainMail: {0}</value>
+    <comment>{0} is On, Off, Turning on… or Turning off…</comment>
+  </data>
+  <data name="Secret_HideTip" xml:space="preserve">
+    <value>Click to hide</value>
+  </data>
+  <data name="Secret_ShowTip" xml:space="preserve">
+    <value>Hidden. Click to show.</value>
+  </data>
+  <data name="Prefs_ReadFailed" xml:space="preserve">
+    <value>The interface preferences could not be read, so defaults are used: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Prefs_SaveFailed" xml:space="preserve">
+    <value>The interface preferences could not be saved: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Presence_Member" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>{0} is a member's name, {1} a network name.</comment>
+  </data>
+  <data name="Presence_OnlineTitle" xml:space="preserve">
+    <value>Member online</value>
+  </data>
+  <data name="Presence_OnlineTitleMany" xml:space="preserve">
+    <value>Members online</value>
+  </data>
+  <data name="Presence_OnlineOne" xml:space="preserve">
+    <value>{0} is online.</value>
+    <comment>{0} is a member, such as "Kim (LAN party)".</comment>
+  </data>
+  <data name="Presence_OnlineFew" xml:space="preserve">
+    <value>{0} are online.</value>
+    <comment>{0} is a list of two or three members.</comment>
+  </data>
+  <data name="Presence_OnlineMany" xml:space="preserve">
+    <value>{0} and {1} others are online.</value>
+    <comment>{0} is a list of two members, {1} a number.</comment>
+  </data>
+  <data name="Presence_OfflineTitle" xml:space="preserve">
+    <value>Member offline</value>
+  </data>
+  <data name="Presence_OfflineTitleMany" xml:space="preserve">
+    <value>Members offline</value>
+  </data>
+  <data name="Presence_OfflineOne" xml:space="preserve">
+    <value>{0} went offline.</value>
+    <comment>{0} is a member, such as "Kim (LAN party)".</comment>
+  </data>
+  <data name="Presence_OfflineFew" xml:space="preserve">
+    <value>{0} went offline.</value>
+    <comment>{0} is a list of two or three members.</comment>
+  </data>
+  <data name="Presence_OfflineMany" xml:space="preserve">
+    <value>{0} and {1} others went offline.</value>
+    <comment>{0} is a list of two members, {1} a number.</comment>
+  </data>
+  <data name="Presence_ListSeparator" xml:space="preserve">
+    <value>, </value>
+    <comment>Placed between names in a list.</comment>
+  </data>
+  <data name="Power_OffLog" xml:space="preserve">
+    <value>ChainMail is off. Networks are kept and reconnect when ChainMail is turned on again.</value>
+  </data>
+  <data name="Adapter_NotAdmin" xml:space="preserve">
+    <value>ChainMail is not running as administrator and therefore cannot create its virtual network adapter. Networks can be managed, but applications cannot reach other members until ChainMail is restarted as administrator.</value>
+  </data>
+  <data name="Adapter_WintunMissing" xml:space="preserve">
+    <value>The file wintun.dll is missing, so the virtual network adapter cannot be created.</value>
+  </data>
+  <data name="Install_KeptNewer" xml:space="preserve">
+    <value>The installed ChainMail ({0}) was kept instead of being replaced with this copy ({1}).</value>
+    <comment>{0} and {1} are version numbers.</comment>
+  </data>
+  <data name="Install_RefreshFailed" xml:space="preserve">
+    <value>The installed copy in {0} could not be updated: {1}</value>
+    <comment>{0} is a folder path, {1} an error message.</comment>
+  </data>
+  <data name="Install_RemoveFailed" xml:space="preserve">
+    <value>{0} could not be removed: {1}</value>
+    <comment>{0} is a file path, {1} an error message.</comment>
+  </data>
+  <data name="Firewall_PingFailed" xml:space="preserve">
+    <value>Windows Firewall could not be set to allow ping from network members: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Shortcut_Description" xml:space="preserve">
+    <value>Local network play over the internet</value>
+  </data>
+  <data name="Startup_TaskCreateFailed" xml:space="preserve">
+    <value>Windows could not create the sign-in task: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Startup_TaskRemoveFailed" xml:space="preserve">
+    <value>Windows could not remove the sign-in task: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Uninstall_Title" xml:space="preserve">
+    <value>Uninstall ChainMail</value>
+  </data>
+  <data name="Uninstall_NeedsAdmin" xml:space="preserve">
+    <value>Uninstalling requires administrator rights.</value>
+  </data>
+  <data name="Uninstall_Confirm" xml:space="preserve">
+    <value>Remove ChainMail from this computer?
+
+This removes the program, its Start menu shortcut and its sign-in task.</value>
+  </data>
+  <data name="Uninstall_DeleteData" xml:space="preserve">
+    <value>Also delete the networks, identity and settings?
+
+This cannot be undone: rejoining the networks would require new invites. Selecting No keeps them for a later reinstallation.
+
+{0}</value>
+    <comment>{0} is a folder path.</comment>
+  </data>
+  <data name="Uninstall_PartTask" xml:space="preserve">
+    <value>the sign-in task</value>
+  </data>
+  <data name="Uninstall_PartShortcut" xml:space="preserve">
+    <value>the Start menu shortcut</value>
+  </data>
+  <data name="Uninstall_PartFirewall" xml:space="preserve">
+    <value>the firewall rule for ping</value>
+  </data>
+  <data name="Uninstall_PartNative" xml:space="preserve">
+    <value>the unpacked components</value>
+  </data>
+  <data name="Uninstall_PartData" xml:space="preserve">
+    <value>the networks and settings</value>
+  </data>
+  <data name="Uninstall_PartProgram" xml:space="preserve">
+    <value>the program files</value>
+  </data>
+  <data name="Uninstall_PartAppsEntry" xml:space="preserve">
+    <value>the entry in the list of installed applications</value>
+  </data>
+  <data name="Uninstall_Partial" xml:space="preserve">
+    <value>ChainMail was removed, but the following could not be:
+
+{0}</value>
+    <comment>{0} is a bulleted list of items.</comment>
+  </data>
+  <data name="Uninstall_Done" xml:space="preserve">
+    <value>ChainMail was removed.</value>
+  </data>
+  <data name="Uninstall_PartFailed" xml:space="preserve">
+    <value>Uninstallation could not remove {0}: {1}</value>
+    <comment>{0} is an item such as "the sign-in task", {1} an error message.</comment>
+  </data>
+  <data name="Update_NoReleases" xml:space="preserve">
+    <value>No published releases were found.</value>
+  </data>
+  <data name="Update_Unsigned" xml:space="preserve">
+    <value>The latest release is not signed and therefore cannot be installed automatically.</value>
+  </data>
+  <data name="Update_MissingExe" xml:space="preserve">
+    <value>The latest release does not contain its program file.</value>
+  </data>
+  <data name="Update_WrongSize" xml:space="preserve">
+    <value>The download did not have the expected size.</value>
+  </data>
+  <data name="Update_WrongHash" xml:space="preserve">
+    <value>The download does not match the signed release and was not installed.</value>
+  </data>
+  <data name="Update_InstalledWrongHash" xml:space="preserve">
+    <value>The installed update did not match its signature.</value>
+  </data>
+  <data name="Update_RegisterFailed" xml:space="preserve">
+    <value>The entry in the list of installed applications could not be updated: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Update_Restarting" xml:space="preserve">
+    <value>Updated to ChainMail {0}. Restarting.</value>
+    <comment>{0} is a version number.</comment>
+  </data>
+  <data name="Update_RolledBack" xml:space="preserve">
+    <value>The updated version did not start, so the previous version was restored.</value>
+  </data>
+  <data name="Update_RollbackFailed" xml:space="preserve">
+    <value>The previous version could not be restored: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
+  <data name="Update_StartFailed" xml:space="preserve">
+    <value>The updated ChainMail could not be started.</value>
+  </data>
+  <data name="Update_RestoreFailed" xml:space="preserve">
+    <value>The update failed ({0}), and the previous version could not be restored ({1}). It is stored in {2}.</value>
+    <comment>{0} and {1} are error messages, {2} a file path.</comment>
+  </data>
+  <data name="Update_TooLarge" xml:space="preserve">
+    <value>A release file was larger than expected.</value>
+  </data>
+  <data name="Update_NotHttps" xml:space="preserve">
+    <value>A release download was redirected to a connection without HTTPS.</value>
+  </data>
 </root>

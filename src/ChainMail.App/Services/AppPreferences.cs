@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ChainMail.Core.Diagnostics;
@@ -39,7 +40,7 @@ internal sealed class AppPreferences
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            Log.Warn($"Couldn't read app preferences, using defaults: {ex.Message}");
+            Log.Warn(Loc.F(Strings.Prefs_ReadFailed, ex.Message));
         }
 
         return new AppPreferences();
@@ -55,7 +56,7 @@ internal sealed class AppPreferences
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Log.Warn($"Couldn't save app preferences: {ex.Message}");
+            Log.Warn(Loc.F(Strings.Prefs_SaveFailed, ex.Message));
         }
     }
 }

@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using ChainMail.Core.Config;
 using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Mesh;
@@ -100,7 +101,7 @@ internal sealed class NodeHost : IDisposable
             _node = null;
             _adapterProblem = null;
             node.Dispose();
-            Log.Info("ChainMail is off. Your networks are saved; turn it back on to reconnect.");
+            Log.Info(Strings.Power_OffLog);
         }
     }
 
@@ -178,13 +179,13 @@ internal sealed class NodeHost : IDisposable
         problem = null;
         if (!Environment.IsPrivilegedProcess)
         {
-            problem = "ChainMail isn't running as administrator, so it can't create its virtual network adapter. You can still manage networks, but games won't see each other until you restart it as administrator.";
+            problem = Strings.Adapter_NotAdmin;
             return null;
         }
 
         if (NativeAssets.WintunHandle == 0 && NativeAssets.WintunPath is null)
         {
-            problem = "wintun.dll is missing, so the virtual network adapter can't be created.";
+            problem = Strings.Adapter_WintunMissing;
             return null;
         }
 

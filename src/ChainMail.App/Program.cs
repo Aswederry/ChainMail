@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Runtime.InteropServices;
 using Avalonia;
 using ChainMail.App.Services;
@@ -9,6 +10,8 @@ namespace ChainMail.App;
 
 internal static class Program
 {
+    private const string T = "ChainMail";
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -18,7 +21,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            NativeDialogs.ShowError("ChainMail", $"ChainMail couldn't secure its runtime environment.\n\n{ex.Message}");
+            NativeDialogs.ShowError(T, Loc.F(Strings.Startup_HardeningFailed, ex.Message));
             return 2;
         }
 
@@ -42,7 +45,7 @@ internal static class Program
             if (!isFirst && args.Contains(Services.Integration.AppInstall.UninstallArgument))
             {
                 instance.Dispose();
-                NativeDialogs.ShowInfo("ChainMail", "Quit ChainMail first (right-click its icon in the notification area, then Quit), then uninstall again.");
+                NativeDialogs.ShowInfo(T, Strings.Uninstall_QuitFirst);
                 return 1;
             }
 
@@ -52,7 +55,7 @@ internal static class Program
                 bool fromSignIn = args.Contains(Services.Integration.StartupTask.TrayArgument);
                 if (!fromSignIn && !InstanceActivation.SignalRunningInstance())
                 {
-                    NativeDialogs.ShowInfo("ChainMail", "ChainMail is already running. Look for its icon in the taskbar's notification area.");
+                    NativeDialogs.ShowInfo(T, Strings.Startup_AlreadyRunning);
                 }
 
                 return 1;
@@ -61,7 +64,7 @@ internal static class Program
         catch (Exception ex)
         {
             instance?.Dispose();
-            NativeDialogs.ShowError("ChainMail", $"ChainMail couldn't check whether another copy is running.\n\n{ex.Message}");
+            NativeDialogs.ShowError(T, Loc.F(Strings.Startup_InstanceCheckFailed, ex.Message));
             return 1;
         }
 
@@ -73,7 +76,7 @@ internal static class Program
             }
             catch (Exception ex)
             {
-                NativeDialogs.ShowError("ChainMail", $"ChainMail couldn't prepare its data folder ({AppPaths.Root}).\n\n{ex.Message}");
+                NativeDialogs.ShowError(T, Loc.F(Strings.Startup_DataFolderFailed, AppPaths.Root, ex.Message));
                 return 2;
             }
 
@@ -84,7 +87,7 @@ internal static class Program
                 return Services.Integration.Uninstaller.Run();
             }
 
-            Log.Info($"ChainMail {typeof(Program).Assembly.GetName().Version} starting.");
+            Log.Info(Loc.F(Strings.Startup_Starting, Core.Protocol.ProtocolInfo.AppVersion));
 
             try
             {
@@ -92,20 +95,20 @@ internal static class Program
             }
             catch (Exception ex)
             {
-                Log.Error($"Couldn't unpack native libraries: {ex}");
+                Log.Error(Loc.F(Strings.Startup_UnpackFailed, AppPaths.NativeDirectory, ex));
                 if (Services.Updates.UpdateService.TryRollBack(args))
                 {
                     return 2;
                 }
 
-                NativeDialogs.ShowError("ChainMail", $"ChainMail couldn't unpack its components to {AppPaths.NativeDirectory}.\n\n{ex.Message}");
+                NativeDialogs.ShowError(T, Loc.F(Strings.Startup_UnpackFailed, AppPaths.NativeDirectory, ex.Message));
                 return 2;
             }
 
-            AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error($"Unhandled error: {e.ExceptionObject}");
+            AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error(Loc.F(Strings.Startup_UnhandledError, e.ExceptionObject));
             TaskScheduler.UnobservedTaskException += (_, e) =>
             {
-                Log.Error($"Unobserved task error: {e.Exception}");
+                Log.Error(Loc.F(Strings.Startup_UnhandledError, e.Exception));
                 e.SetObserved();
             };
 
@@ -115,13 +118,13 @@ internal static class Program
             }
             catch (Exception ex)
             {
-                Log.Error($"ChainMail stopped because of an error: {ex}");
+                Log.Error(Loc.F(Strings.Startup_StoppedLog, ex));
                 if (Services.Updates.UpdateService.TryRollBack(args))
                 {
                     return 4;
                 }
 
-                NativeDialogs.ShowError("ChainMail", $"ChainMail stopped because of an error:\n\n{ex.Message}\n\nDetails are in {AppPaths.LogFile}");
+                NativeDialogs.ShowError(T, Loc.F(Strings.Startup_Stopped, ex.Message, AppPaths.LogFile));
                 return 4;
             }
         }

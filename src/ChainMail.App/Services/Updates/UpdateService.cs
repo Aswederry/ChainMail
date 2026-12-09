@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
@@ -67,7 +68,7 @@ internal sealed class UpdateService : IDisposable
         using HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            throw new UpdateException("No published releases were found.");
+            throw new UpdateException(Strings.Update_NoReleases);
         }
 
         response.EnsureSuccessStatusCode();
@@ -91,7 +92,7 @@ internal sealed class UpdateService : IDisposable
         if (!assets.TryGetValue(ReleaseManifest.ManifestAssetName, out var manifestAsset) ||
             !assets.TryGetValue(ReleaseManifest.SignatureAssetName, out var signatureAsset))
         {
-            throw new UpdateException("The latest release isn't signed, so it can't be installed automatically.");
+            throw new UpdateException(Strings.Update_Unsigned);
         }
 
         byte[] manifestJson = await DownloadSmallAsync(manifestAsset.Url, 16 * 1024, token).ConfigureAwait(false);
@@ -106,7 +107,7 @@ internal sealed class UpdateService : IDisposable
 
         if (!assets.TryGetValue(manifest.FileName, out var exeAsset) || exeAsset.Size != manifest.Size)
         {
-            throw new UpdateException("The latest release is missing its program file.");
+            throw new UpdateException(Strings.Update_MissingExe);
         }
 
         return new AvailableUpdate(manifest, version, exeAsset.Url);
@@ -161,13 +162,13 @@ internal sealed class UpdateService : IDisposable
 
                 if (total != expected)
                 {
-                    throw new UpdateException("The download didn't have the expected size.");
+                    throw new UpdateException(Strings.Update_WrongSize);
                 }
             }
 
             if (Convert.ToHexString(hash.GetHashAndReset()) != update.Manifest.Sha256)
             {
-                throw new UpdateException("The download doesn't match the signed release, so it wasn't installed.");
+                throw new UpdateException(Strings.Update_WrongHash);
             }
 
             verified = true;
@@ -216,7 +217,7 @@ internal sealed class UpdateService : IDisposable
                 using var locked = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
                 if (locked.Length != update.Manifest.Size || ReleaseManifest.HashFile(locked) != update.Manifest.Sha256)
                 {
-                    throw new UpdateException("The installed update didn't match its signature.");
+                    throw new UpdateException(Strings.Update_InstalledWrongHash);
                 }
 
                 Start(target, startHidden);
@@ -241,11 +242,11 @@ internal sealed class UpdateService : IDisposable
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
-                Log.Warn($"Couldn't update the Apps list entry: {ex.Message}");
+                Log.Warn(Loc.F(Strings.Update_RegisterFailed, ex.Message));
             }
         }
 
-        Log.Info($"Updated to ChainMail {update.Manifest.Version}; restarting.");
+        Log.Info(Loc.F(Strings.Update_Restarting, update.Manifest.Version));
     }
 
     /// <summary>
@@ -272,12 +273,12 @@ internal sealed class UpdateService : IDisposable
             File.Move(exePath, failed); // the running (broken) exe can be renamed
             File.Move(old, exePath);
             Start(exePath, args.Contains(StartupTask.TrayArgument));
-            Log.Warn("The update didn't start, so the previous version was put back.");
+            Log.Warn(Strings.Update_RolledBack);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or UpdateException)
         {
-            Log.Error($"Couldn't put the previous version back: {ex.Message}");
+            Log.Error(Loc.F(Strings.Update_RollbackFailed, ex.Message));
             return false;
         }
     }
@@ -315,7 +316,7 @@ internal sealed class UpdateService : IDisposable
         using Process? started = Process.Start(start);
         if (started is null)
         {
-            throw new UpdateException("Couldn't start the updated ChainMail.");
+            throw new UpdateException(Strings.Update_StartFailed);
         }
     }
 
@@ -333,7 +334,7 @@ internal sealed class UpdateService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Log.Error($"Update failed ({cause.Message}) and the previous version couldn't be put back: {ex.Message}. It's in {old}.");
+            Log.Error(Loc.F(Strings.Update_RestoreFailed, cause.Message, ex.Message, old));
         }
     }
 
@@ -349,7 +350,7 @@ internal sealed class UpdateService : IDisposable
     {
         if (response.Content.Headers.ContentLength > maxBytes)
         {
-            throw new UpdateException("A release file was larger than expected.");
+            throw new UpdateException(Strings.Update_TooLarge);
         }
 
         await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -360,7 +361,7 @@ internal sealed class UpdateService : IDisposable
         {
             if (buffer.Length + read > maxBytes)
             {
-                throw new UpdateException("A release file was larger than expected.");
+                throw new UpdateException(Strings.Update_TooLarge);
             }
 
             buffer.Write(chunk, 0, read);
@@ -373,7 +374,7 @@ internal sealed class UpdateService : IDisposable
     {
         if (response.RequestMessage?.RequestUri?.Scheme != Uri.UriSchemeHttps)
         {
-            throw new UpdateException("A release download was redirected away from HTTPS.");
+            throw new UpdateException(Strings.Update_NotHttps);
         }
     }
 

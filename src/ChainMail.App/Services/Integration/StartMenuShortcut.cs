@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Runtime.InteropServices;
 
 namespace ChainMail.App.Services.Integration;
@@ -46,7 +47,7 @@ internal static unsafe partial class StartMenuShortcut
             Check(CoCreateInstance(&clsid, null, ClsCtxInprocServer, &iidLink, &link));
             Check(CallString(link, 20, AppInstall.ExePath));
             Check(CallString(link, 9, AppInstall.Directory));
-            Check(CallString(link, 7, "Play LAN games over the internet"));
+            Check(CallString(link, 7, Strings.Shortcut_Description));
             fixed (char* icon = AppInstall.ExePath)
             {
                 Check(((delegate* unmanaged[Stdcall]<void*, char*, int, int>)VTable(link)[17])(link, icon, 0));

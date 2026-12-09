@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -76,7 +77,7 @@ internal sealed class PingFirewallRule : IDisposable
                      "protocol=icmpv4:8,any", $"localip={local}", $"remoteip={remote}", "profile=any", "edge=no"],
                     out string output) != 0)
             {
-                Log.Warn($"Couldn't allow ping from network members in Windows Firewall: {output.Trim()}");
+                Log.Warn(Loc.F(Strings.Firewall_PingFailed, output.Trim()));
                 _applied = null; // try again next time
                 return;
             }

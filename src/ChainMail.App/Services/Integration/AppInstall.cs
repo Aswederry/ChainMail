@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using ChainMail.Core.Diagnostics;
@@ -41,7 +42,7 @@ internal static class AppInstall
     {
         if (!CanInstall)
         {
-            throw new InvalidOperationException("Run ChainMail as administrator to change this.");
+            throw new InvalidOperationException(Strings.Settings_NeedsAdmin);
         }
 
         if (IsRunningInstalledCopy)
@@ -65,7 +66,7 @@ internal static class AppInstall
             {
                 if (installed is null || installed > RunningVersion)
                 {
-                    Log.Info($"Kept the installed ChainMail {(installed is null ? "" : ProtocolInfo.Format(installed) + " ")}instead of replacing it with this {ProtocolInfo.Format(RunningVersion)}.");
+                    Log.Info(Loc.F(Strings.Install_KeptNewer, installed is null ? "?" : ProtocolInfo.Format(installed), ProtocolInfo.Format(RunningVersion)));
                 }
 
                 return;
@@ -93,7 +94,7 @@ internal static class AppInstall
             throw;
         }
 
-        Log.Info($"Installed ChainMail to {ExePath}.");
+        Log.Info(Loc.F(Strings.Install_Done, Directory));
     }
 
     /// <summary>The installed copy's version, or null if there's none or it can't be read.</summary>
@@ -201,7 +202,7 @@ internal static class AppInstall
             }
             catch (Exception ex)
             {
-                Log.Warn($"Couldn't update the installed copy in {Directory}: {ex.Message}");
+                Log.Warn(Loc.F(Strings.Install_RefreshFailed, Directory, ex.Message));
             }
         });
     }
@@ -228,7 +229,7 @@ internal static class AppInstall
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Log.Warn($"Couldn't remove {ExePath}: {ex.Message}");
+            Log.Warn(Loc.F(Strings.Install_RemoveFailed, ExePath, ex.Message));
         }
     }
 

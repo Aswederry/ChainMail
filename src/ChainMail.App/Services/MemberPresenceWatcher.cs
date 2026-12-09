@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using ChainMail.Core.Mesh;
 using ChainMail.Core.Model;
 
@@ -81,7 +82,7 @@ internal sealed class MemberPresenceWatcher : IDisposable
                         continue;
                     }
 
-                    (online ? came : went).Add($"{member.Name} ({network.Name})");
+                    (online ? came : went).Add(Loc.F(Strings.Presence_Member, member.Name, network.Name));
                 }
             }
 
@@ -93,20 +94,20 @@ internal sealed class MemberPresenceWatcher : IDisposable
 
         if (came.Count > 0)
         {
-            Changed?.Invoke(came.Count == 1 ? "Member online" : "Members online", Summarize(came, "is online", "are online"));
+            Changed?.Invoke(came.Count == 1 ? Strings.Presence_OnlineTitle : Strings.Presence_OnlineTitleMany, Summarize(came, Strings.Presence_OnlineOne, Strings.Presence_OnlineFew, Strings.Presence_OnlineMany));
         }
 
         if (went.Count > 0)
         {
-            Changed?.Invoke(went.Count == 1 ? "Member offline" : "Members offline", Summarize(went, "went offline", "went offline"));
+            Changed?.Invoke(went.Count == 1 ? Strings.Presence_OfflineTitle : Strings.Presence_OfflineTitleMany, Summarize(went, Strings.Presence_OfflineOne, Strings.Presence_OfflineFew, Strings.Presence_OfflineMany));
         }
     }
 
-    private static string Summarize(List<string> names, string singular, string plural) =>
+    private static string Summarize(List<string> names, string one, string few, string many) =>
         names.Count switch
         {
-            1 => $"{names[0]} {singular}.",
-            <= 3 => $"{string.Join(", ", names)} {plural}.",
-            _ => $"{string.Join(", ", names.Take(2))} and {names.Count - 2} others {plural}.",
+            1 => Loc.F(one, names[0]),
+            <= 3 => Loc.F(few, string.Join(Strings.Presence_ListSeparator, names)),
+            _ => Loc.F(many, string.Join(Strings.Presence_ListSeparator, names.Take(2)), names.Count - 2),
         };
 }

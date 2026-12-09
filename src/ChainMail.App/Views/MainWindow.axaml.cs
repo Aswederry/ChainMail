@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
@@ -81,7 +82,7 @@ public partial class MainWindow : Window
                 }
                 catch (Exception ex)
                 {
-                    Log.Warn($"Couldn't copy to clipboard: {ex.Message}");
+                    Log.Warn(Loc.F(Strings.Log_ClipboardFailed, ex.Message));
                 }
 
                 return false;

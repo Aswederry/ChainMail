@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
@@ -21,7 +22,7 @@ public sealed class SecretText : Button
         AvaloniaProperty.Register<SecretText, string>(nameof(HiddenText), "Click to show");
 
     private readonly TextBlock _text = new();
-    private readonly MenuItem _copyItem = new() { Header = "Copy" };
+    private readonly MenuItem _copyItem = new() { Header = Strings.Common_Copy };
 
     public SecretText()
     {
@@ -72,7 +73,7 @@ public sealed class SecretText : Button
         bool shown = IsRevealed && !string.IsNullOrEmpty(Secret);
         _text.Text = shown ? Secret : HiddenText;
         _text.Classes.Set("revealed", shown);
-        ToolTip.SetTip(this, shown ? "Click to hide" : "Hidden. Click to show");
+        ToolTip.SetTip(this, shown ? Strings.Secret_HideTip : Strings.Secret_ShowTip);
     }
 
     private async void OnCopyClick(object? sender, RoutedEventArgs e)

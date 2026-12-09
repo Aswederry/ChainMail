@@ -1,3 +1,4 @@
+using ChainMail.App.Resources;
 using System.Diagnostics;
 using ChainMail.Core.Diagnostics;
 
@@ -10,52 +11,52 @@ internal static partial class Uninstaller
     {
         if (!AppInstall.CanInstall)
         {
-            NativeDialogs.ShowError("Uninstall ChainMail", "Uninstalling needs administrator rights.");
+            NativeDialogs.ShowError(Strings.Uninstall_Title, Strings.Uninstall_NeedsAdmin);
             return 1;
         }
 
-        if (!NativeDialogs.AskYesNo("Uninstall ChainMail", "Remove ChainMail from this PC?\n\nThis removes the program, its Start menu shortcut and the start-with-Windows task."))
+        if (!NativeDialogs.AskYesNo(Strings.Uninstall_Title, Strings.Uninstall_Confirm))
         {
             return 1;
         }
 
         bool deleteData = NativeDialogs.AskYesNo(
-            "Uninstall ChainMail",
-            $"Also delete your networks, identity and settings?\n\nThis can't be undone: you would need new invites to rejoin your networks. Choose No to keep them for a later reinstall.\n\n{AppPaths.Root}",
+            Strings.Uninstall_Title,
+            Loc.F(Strings.Uninstall_DeleteData, AppPaths.Root),
             defaultNo: true);
 
         var problems = new List<string>();
-        Try(problems, "the start-with-Windows task", StartupTask.Unregister);
-        Try(problems, "the Start menu shortcut", () =>
+        Try(problems, Strings.Uninstall_PartTask, StartupTask.Unregister);
+        Try(problems, Strings.Uninstall_PartShortcut, () =>
         {
             if (File.Exists(StartMenuShortcut.ShortcutPath))
             {
                 File.Delete(StartMenuShortcut.ShortcutPath);
             }
         });
-        Try(problems, "the firewall rule for ping", PingFirewallRule.Remove);
-        Try(problems, "extracted helper files", () => DeleteDirectory(AppPaths.NativeBaseDirectory));
+        Try(problems, Strings.Uninstall_PartFirewall, PingFirewallRule.Remove);
+        Try(problems, Strings.Uninstall_PartNative, () => DeleteDirectory(AppPaths.NativeBaseDirectory));
         if (deleteData)
         {
             Log.FilePath = null;
-            Try(problems, "your data", () => DeleteDirectory(AppPaths.Root));
+            Try(problems, Strings.Uninstall_PartData, () => DeleteDirectory(AppPaths.Root));
         }
 
-        bool programFilesReady = Try(problems, "the program files", DeleteProgramFilesExceptSelf);
+        bool programFilesReady = Try(problems, Strings.Uninstall_PartProgram, DeleteProgramFilesExceptSelf);
 
         // Last, so a failed uninstall can be retried from the Apps list.
         if (programFilesReady)
         {
-            Try(problems, "the Apps list entry", AppInstall.Unregister);
+            Try(problems, Strings.Uninstall_PartAppsEntry, AppInstall.Unregister);
         }
 
         if (problems.Count > 0)
         {
-            NativeDialogs.ShowError("Uninstall ChainMail", $"ChainMail was removed, but these couldn't be:\n\n• {string.Join("\n• ", problems)}");
+            NativeDialogs.ShowError(Strings.Uninstall_Title, Loc.F(Strings.Uninstall_Partial, "\u2022 " + string.Join("\n\u2022 ", problems)));
         }
         else
         {
-            NativeDialogs.ShowInfo("Uninstall ChainMail", "ChainMail was removed.");
+            NativeDialogs.ShowInfo(Strings.Uninstall_Title, Strings.Uninstall_Done);
         }
 
         // After the dialog, which can stay open for any length of time.
@@ -152,7 +153,7 @@ internal static partial class Uninstaller
         }
         catch (Exception ex)
         {
-            Log.Warn($"Uninstall: couldn't remove {what}: {ex.Message}");
+            Log.Warn(Loc.F(Strings.Uninstall_PartFailed, what, ex.Message));
             problems.Add($"{what} ({ex.Message})");
             return false;
         }
