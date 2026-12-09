@@ -48,6 +48,9 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
     private bool _notifyMemberChanges;
 
     [ObservableProperty]
+    private bool _notifyChat;
+
+    [ObservableProperty]
     private bool _notificationSound;
 
     /// <summary>0-100; a double because that's what the slider gives.</summary>
@@ -86,6 +89,7 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         _checkForUpdates = owner.Preferences.CheckForUpdates;
         _selectedLanguage = Languages.FirstOrDefault(l => l.Code == owner.Preferences.Language) ?? Languages[0];
         _notifyMemberChanges = owner.Preferences.NotifyMemberChanges;
+        _notifyChat = owner.Preferences.NotifyChat;
         _notificationSound = owner.Preferences.NotificationSound;
         _notificationVolume = Math.Clamp(owner.Preferences.NotificationVolume, 0, 100);
         _inStartMenu = StartMenuShortcut.Exists;
@@ -232,10 +236,11 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
 
         int volume = (int)Math.Round(NotificationVolume);
         if (Owner.Preferences.MinimizeToTray != MinimizeToTray || Owner.Preferences.CheckForUpdates != CheckForUpdates ||
-            Owner.Preferences.NotifyMemberChanges != NotifyMemberChanges || Owner.Preferences.NotificationSound != NotificationSound ||
+            Owner.Preferences.NotifyMemberChanges != NotifyMemberChanges || Owner.Preferences.NotifyChat != NotifyChat || Owner.Preferences.NotificationSound != NotificationSound ||
             Owner.Preferences.NotificationVolume != volume)
         {
             Owner.Preferences.NotifyMemberChanges = NotifyMemberChanges;
+            Owner.Preferences.NotifyChat = NotifyChat;
             Owner.Preferences.NotificationSound = NotificationSound;
             Owner.Preferences.NotificationVolume = volume;
             Owner.Preferences.MinimizeToTray = MinimizeToTray;

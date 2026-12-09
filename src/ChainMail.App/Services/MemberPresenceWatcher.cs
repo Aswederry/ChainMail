@@ -32,12 +32,16 @@ internal sealed class MemberPresenceWatcher : IDisposable
     /// <summary>(title, text, whether members arrived rather than left) of a notification to show.</summary>
     public event Action<string, string, bool>? Changed;
 
+    /// <summary>One member came online (true) or went offline, for the network's chat.</summary>
+    public event Action<NetworkId, string, bool>? MemberChanged;
+
     public void Dispose() => _timer.Dispose();
 
     private void Poll()
     {
         var came = new List<string>();
         var went = new List<string>();
+        var changes = new List<(NetworkId, string, bool)>();
         lock (_gate)
         {
             if (!_host.IsOn)
@@ -96,6 +100,7 @@ internal sealed class MemberPresenceWatcher : IDisposable
                     }
 
                     (online ? came : went).Add(Loc.F(Strings.Presence_Member, member.Name, network.Name));
+                    changes.Add((network.Id, member.Name, online));
                 }
             }
 
@@ -108,6 +113,11 @@ internal sealed class MemberPresenceWatcher : IDisposable
             {
                 _networkOnSince.Remove(id);
             }
+        }
+
+        foreach ((NetworkId network, string name, bool online) in changes)
+        {
+            MemberChanged?.Invoke(network, name, online);
         }
 
         foreach ((string network, string by) in _host.TakeRemovals())

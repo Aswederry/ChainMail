@@ -12,9 +12,34 @@ public partial class MainWindow : Window
 {
     private WindowState _restoreState = WindowState.Normal;
 
+    private bool _chatAtEnd = true;
+
     public MainWindow()
     {
         InitializeComponent();
+        Activated += (_, _) => SetActive(true);
+        Deactivated += (_, _) => SetActive(false);
+        ChatScroll.ScrollChanged += OnChatScrollChanged;
+    }
+
+    private void SetActive(bool active)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.IsWindowActive = active;
+        }
+    }
+
+    /// <summary>New chat lines scroll into view, unless the reader has scrolled up to older ones.</summary>
+    private void OnChatScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (e.ExtentDelta.Y > 0 && _chatAtEnd)
+        {
+            ChatScroll.ScrollToEnd();
+            return;
+        }
+
+        _chatAtEnd = ChatScroll.Offset.Y + ChatScroll.Viewport.Height >= ChatScroll.Extent.Height - 8;
     }
 
     /// <summary>Set once the tray icon exists; without it, hiding the window would lose it.</summary>

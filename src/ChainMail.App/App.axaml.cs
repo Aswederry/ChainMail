@@ -74,18 +74,24 @@ public partial class App : Application
                         _window.Show();
                     }
                 };
-                void Notify(string title, string text, bool arrived)
+                void Notify(string title, string text, bool arrived, Action? open = null)
                 {
-                    tray.ShowNotification(title, text, ShowWindow);
+                    tray.ShowNotification(title, text, () =>
+                    {
+                        ShowWindow();
+                        open?.Invoke();
+                    });
                     if (preferences.NotificationSound)
                     {
                         NotificationChime.Play(arrived, preferences.NotificationVolume);
                     }
                 }
 
-                _viewModel.NotificationRequested += (title, text) => Notify(title, text, arrived: true);
+                _viewModel.NotificationRequested += (title, text, open) => Notify(title, text, arrived: true, open);
+                _host.ChatReceived += message => Dispatcher.UIThread.Post(() => _viewModel.OnChatMessage(message));
                 _updates.UpdateFound += version => Notify(Strings.Update_NotificationTitle, Loc.F(Strings.Update_NotificationText, version), arrived: true);
                 _presence = new MemberPresenceWatcher(_host);
+                _presence.MemberChanged += (network, name, online) => Dispatcher.UIThread.Post(() => _viewModel.OnMemberChanged(network, name, online));
                 _presence.Changed += (title, text, arrived) => Dispatcher.UIThread.Post(() =>
                 {
                     if (preferences.NotifyMemberChanges)

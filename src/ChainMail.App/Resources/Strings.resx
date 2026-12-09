@@ -871,4 +871,42 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
     <value>Name</value>
     <comment>Label before this computer's name in the network, such as alex.chainmail.</comment>
   </data>
+  <data name="Chat_Tab" xml:space="preserve">
+    <value>Chat</value>
+  </data>
+  <data name="Chat_TabUnread" xml:space="preserve">
+    <value>Chat ({0})</value>
+    <comment>{0} is the number of unread messages.</comment>
+  </data>
+  <data name="Chat_NotificationTitle" xml:space="preserve">
+    <value>{0} in “{1}”</value>
+    <comment>{0} is a person's name, {1} a network name.</comment>
+  </data>
+  <data name="Chat_CameOnline" xml:space="preserve">
+    <value>{0} came online.</value>
+    <comment>{0} is a person's name.</comment>
+  </data>
+  <data name="Chat_WentOffline" xml:space="preserve">
+    <value>{0} went offline.</value>
+    <comment>{0} is a person's name.</comment>
+  </data>
+  <data name="Chat_TooOld" xml:space="preserve">
+    <value>{0} uses a version of ChainMail without chat and does not receive messages until it is updated.</value>
+    <comment>{0} is a person's name.</comment>
+  </data>
+  <data name="Chat_NobodyOnline" xml:space="preserve">
+    <value>No other member is connected, so nobody received this message.</value>
+  </data>
+  <data name="Chat_Watermark" xml:space="preserve">
+    <value>Message to everyone connected</value>
+  </data>
+  <data name="Chat_Send" xml:space="preserve">
+    <value>Send</value>
+  </data>
+  <data name="Chat_Empty" xml:space="preserve">
+    <value>Messages are sent to the members connected at the time and are not kept after ChainMail closes.</value>
+  </data>
+  <data name="Settings_NotifyChat" xml:space="preserve">
+    <value>Show a notification for chat messages that arrive while the chat is not in view</value>
+  </data>
 </root>

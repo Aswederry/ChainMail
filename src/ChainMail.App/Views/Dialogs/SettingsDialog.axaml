@@ -77,6 +77,10 @@
           <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_NotifyMembers}" />
         </CheckBox>
 
+        <CheckBox IsChecked="{Binding NotifyChat}">
+          <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_NotifyChat}" />
+        </CheckBox>
+
         <CheckBox IsChecked="{Binding NotificationSound}">
           <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_NotificationSound}" />
         </CheckBox>

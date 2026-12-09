@@ -20,6 +20,9 @@ internal sealed class AppPreferences
     /// <summary>Windows notifications when members come online or go offline.</summary>
     public bool NotifyMemberChanges { get; set; } = true;
 
+    /// <summary>Windows notifications for chat messages that arrive while the chat isn't in view.</summary>
+    public bool NotifyChat { get; set; } = true;
+
     /// <summary>ChainMail's chime plays with its notifications.</summary>
     public bool NotificationSound { get; set; } = true;
 

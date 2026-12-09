@@ -187,61 +187,104 @@
             <Border DockPanel.Dock="Top" Classes="warning" Margin="0,0,0,14" IsVisible="{Binding SelectedNetwork.HasOverlap, FallbackValue=False}">
               <TextBlock Text="{Binding SelectedNetwork.OverlapWarning, FallbackValue=''}" TextWrapping="Wrap" />
             </Border>
-            <TextBlock DockPanel.Dock="Top" Text="{x:Static r:Strings.Main_MembersHeading}" Classes="section" Margin="0,0,0,10" />
-            <Panel>
-              <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !SelectedNetwork.HasMembers, FallbackValue=False}"
-                         Text="{x:Static r:Strings.Main_NoMembers}" />
-              <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl ItemsSource="{Binding SelectedNetwork.Members, FallbackValue={x:Null}}">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <StackPanel Spacing="6" />
-                    </ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:MemberViewModel">
-                      <Border Classes="card">
-                        <Border.ContextMenu>
-                          <ContextMenu>
-                            <MenuItem Header="{x:Static r:Strings.Member_CopyAddress}" Command="{Binding CopyIpCommand}" />
-                            <MenuItem Header="{Binding CopyNameText}" Command="{Binding CopyNameCommand}" IsVisible="{Binding HasDnsName}" />
-                            <MenuItem Header="{x:Static r:Strings.Member_Ping}" Command="{Binding PingCommand}" />
-                            <MenuItem Header="{x:Static r:Strings.Member_Browse}" Command="{Binding BrowseCommand}" />
-                            <Separator IsVisible="{Binding CanManage}" />
-                            <MenuItem Header="{x:Static r:Strings.Member_MakeAdmin}" Command="{Binding MakeAdminCommand}" IsVisible="{Binding CanMakeAdmin}" />
-                            <MenuItem Header="{x:Static r:Strings.Member_DropAdmin}" Command="{Binding DropAdminCommand}" IsVisible="{Binding CanDropAdmin}" />
-                            <MenuItem Header="{x:Static r:Strings.Member_Remove}" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}" />
-                          </ContextMenu>
-                        </Border.ContextMenu>
-                        <StackPanel Spacing="6">
-                        <Grid ColumnDefinitions="24,2*,140,3*,70">
-                          <Ellipse Width="10" Height="10" Fill="{Binding StatusBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" />
-                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                              <TextBlock Text="{Binding RoleText}" Classes="muted small" VerticalAlignment="Center" IsVisible="{Binding HasRole}" />
+            <TabControl SelectedIndex="{Binding SelectedTab}" Padding="0,12,0,0">
+              <TabItem Header="{x:Static r:Strings.Main_MembersHeading}">
+                <Panel>
+                  <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !SelectedNetwork.HasMembers, FallbackValue=False}"
+                             Text="{x:Static r:Strings.Main_NoMembers}" />
+                  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding SelectedNetwork.Members, FallbackValue={x:Null}}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <StackPanel Spacing="6" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MemberViewModel">
+                          <Border Classes="card">
+                            <Border.ContextMenu>
+                              <ContextMenu>
+                                <MenuItem Header="{x:Static r:Strings.Member_CopyAddress}" Command="{Binding CopyIpCommand}" />
+                                <MenuItem Header="{Binding CopyNameText}" Command="{Binding CopyNameCommand}" IsVisible="{Binding HasDnsName}" />
+                                <MenuItem Header="{x:Static r:Strings.Member_Ping}" Command="{Binding PingCommand}" />
+                                <MenuItem Header="{x:Static r:Strings.Member_Browse}" Command="{Binding BrowseCommand}" />
+                                <Separator IsVisible="{Binding CanManage}" />
+                                <MenuItem Header="{x:Static r:Strings.Member_MakeAdmin}" Command="{Binding MakeAdminCommand}" IsVisible="{Binding CanMakeAdmin}" />
+                                <MenuItem Header="{x:Static r:Strings.Member_DropAdmin}" Command="{Binding DropAdminCommand}" IsVisible="{Binding CanDropAdmin}" />
+                                <MenuItem Header="{x:Static r:Strings.Member_Remove}" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}" />
+                              </ContextMenu>
+                            </Border.ContextMenu>
+                            <StackPanel Spacing="6">
+                            <Grid ColumnDefinitions="24,2*,140,3*,70">
+                              <Ellipse Width="10" Height="10" Fill="{Binding StatusBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Text="{Binding RoleText}" Classes="muted small" VerticalAlignment="Center" IsVisible="{Binding HasRole}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding StatusText}" Classes="muted small" />
+                              </StackPanel>
+                              <SelectableTextBlock Grid.Column="2" Text="{Binding VirtualIp}" FontFamily="{StaticResource CmMonoFont}" VerticalAlignment="Center" ToolTip.Tip="{Binding DnsName}" />
+                              <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="1">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                  <TextBlock Text="{Binding PathText}" Classes="muted small" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                  <c:SecretText Secret="{Binding PublicEndpoint}" IsVisible="{Binding HasPublicEndpoint}" FontSize="12" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding TrafficText}" Classes="muted small" />
+                              </StackPanel>
+                              <TextBlock Grid.Column="4" Text="{Binding LatencyText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock Text="{Binding VersionNote}" IsVisible="{Binding HasVersionNote}" Margin="24,0,0,0"
+                                       Classes="versionnote small" Classes.problem="{Binding VersionNoteIsProblem}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <TextBlock Text="{Binding StatusText}" Classes="muted small" />
-                          </StackPanel>
-                          <SelectableTextBlock Grid.Column="2" Text="{Binding VirtualIp}" FontFamily="{StaticResource CmMonoFont}" VerticalAlignment="Center" ToolTip.Tip="{Binding DnsName}" />
-                          <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="1">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                              <TextBlock Text="{Binding PathText}" Classes="muted small" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                              <c:SecretText Secret="{Binding PublicEndpoint}" IsVisible="{Binding HasPublicEndpoint}" FontSize="12" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding TrafficText}" Classes="muted small" />
-                          </StackPanel>
-                          <TextBlock Grid.Column="4" Text="{Binding LatencyText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                        </Grid>
-                        <TextBlock Text="{Binding VersionNote}" IsVisible="{Binding HasVersionNote}" Margin="24,0,0,0"
-                                   Classes="versionnote small" Classes.problem="{Binding VersionNoteIsProblem}" TextWrapping="Wrap" />
-                        </StackPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </ScrollViewer>
-            </Panel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </Panel>
+              </TabItem>
+              <TabItem Header="{Binding SelectedNetwork.Chat.Header, FallbackValue=''}">
+                <DockPanel>
+                  <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                    <TextBox Text="{Binding SelectedNetwork.Chat.Draft, FallbackValue=''}" Watermark="{x:Static r:Strings.Chat_Watermark}"
+                             MaxLength="300" IsEnabled="{Binding CanUseNetwork}">
+                      <TextBox.KeyBindings>
+                        <KeyBinding Gesture="Enter" Command="{Binding SelectedNetwork.Chat.SendCommand, FallbackValue={x:Null}}" />
+                      </TextBox.KeyBindings>
+                    </TextBox>
+                    <Button Grid.Column="1" Classes="accent" Margin="8,0,0,0" Content="{x:Static r:Strings.Chat_Send}"
+                            Command="{Binding SelectedNetwork.Chat.SendCommand, FallbackValue={x:Null}}" />
+                  </Grid>
+                  <Panel>
+                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !SelectedNetwork.Chat.HasLines, FallbackValue=False}"
+                               Text="{x:Static r:Strings.Chat_Empty}" />
+                    <ScrollViewer x:Name="ChatScroll" HorizontalScrollBarVisibility="Disabled">
+                      <ItemsControl ItemsSource="{Binding SelectedNetwork.Chat.Lines, FallbackValue={x:Null}}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Spacing="4" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ChatLineViewModel">
+                            <Grid ColumnDefinitions="52,*">
+                              <TextBlock Text="{Binding Time}" Classes="muted small" VerticalAlignment="Top" Margin="0,2,0,0" />
+                              <SelectableTextBlock Grid.Column="1" TextWrapping="Wrap" IsVisible="{Binding IsMessage}">
+                                <Run Text="{Binding Name}" FontWeight="SemiBold" />
+                                <Run Text="  " />
+                                <Run Text="{Binding Text}" />
+                              </SelectableTextBlock>
+                              <TextBlock Grid.Column="1" Text="{Binding Text}" Classes="muted" FontStyle="Italic" TextWrapping="Wrap" IsVisible="{Binding IsNote}" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </ScrollViewer>
+                  </Panel>
+                </DockPanel>
+              </TabItem>
+            </TabControl>
           </DockPanel>
         </Panel>
       </Grid>

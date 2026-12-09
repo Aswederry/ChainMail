@@ -33,6 +33,9 @@ internal sealed class NodeHost : IDisposable
     /// <summary>The running node, or null while ChainMail is off.</summary>
     public MeshNode? Node => _node;
 
+    /// <summary>Chat messages from whichever node is running, on a network thread.</summary>
+    public event Action<ChatMessage>? ChatReceived;
+
     public bool IsOn => _node is not null;
 
     public NodeId Id => _node?.Id ?? _id;
@@ -78,6 +81,7 @@ internal sealed class NodeHost : IDisposable
                     InstallNameRule = tunnel is not null,
                 });
                 tunnel = null; // owned by node now
+                node.ChatReceived += message => ChatReceived?.Invoke(message);
                 node.Start();
             }
             catch

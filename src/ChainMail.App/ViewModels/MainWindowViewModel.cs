@@ -271,7 +271,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             if (item is null)
             {
-                item = new NetworkViewModel(network.Id, CopyAsync, SetNetworkOn, ManageMember, SetInvitesAdminsOnly);
+                item = new NetworkViewModel(network.Id, CopyAsync, SetNetworkOn, ManageMember, SetInvitesAdminsOnly, SendChat);
                 Networks.Insert(Math.Min(i, Networks.Count), item);
             }
 
@@ -386,10 +386,107 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }));
     }
 
-    /// <summary>A Windows notification to show: (title, text).</summary>
-    public event Action<string, string>? NotificationRequested;
+    /// <summary>A Windows notification to show: (title, text, what clicking it opens besides the window).</summary>
+    public event Action<string, string, Action?>? NotificationRequested;
 
-    internal void Notify(string title, string text) => NotificationRequested?.Invoke(title, text);
+    internal void Notify(string title, string text, Action? open = null) => NotificationRequested?.Invoke(title, text, open);
+
+    public const int MembersTab = 0;
+    public const int ChatTab = 1;
+
+    /// <summary>The tab shown for the selected network: members, chat or devices.</summary>
+    [ObservableProperty]
+    private int _selectedTab;
+
+    /// <summary>Whether the window has the focus; set by the window.</summary>
+    public bool IsWindowActive
+    {
+        get => _isWindowActive;
+        set
+        {
+            _isWindowActive = value;
+            MarkChatRead();
+        }
+    }
+
+    private bool _isWindowActive;
+
+    partial void OnSelectedTabChanged(int value) => MarkChatRead();
+
+    partial void OnSelectedNetworkChanged(NetworkViewModel? value) => MarkChatRead();
+
+    /// <summary>Whether this network's chat is on screen.</summary>
+    private bool IsChatInView(NetworkViewModel network) => IsWindowActive && SelectedNetwork == network && SelectedTab == ChatTab;
+
+    private void MarkChatRead()
+    {
+        if (SelectedNetwork is { } network && IsChatInView(network))
+        {
+            network.Chat.Unread = 0;
+        }
+    }
+
+    /// <summary>A message arrived (on the UI thread).</summary>
+    internal void OnChatMessage(ChatMessage message)
+    {
+        if (Networks.FirstOrDefault(n => n.Id == message.Network) is not { } network)
+        {
+            return;
+        }
+
+        network.Chat.AddMessage(message.Name, message.Text, message.At, mine: false);
+        if (IsChatInView(network))
+        {
+            return;
+        }
+
+        network.Chat.Unread++;
+        if (Preferences.NotifyChat)
+        {
+            string text = message.Text.Length > 200 ? message.Text[..200] + "…" : message.Text;
+            Notify(Loc.F(Strings.Chat_NotificationTitle, message.Name, network.Name), text, () => OpenChat(network));
+        }
+    }
+
+    /// <summary>A member came online or went offline: a note in that network's chat.</summary>
+    internal void OnMemberChanged(NetworkId id, string name, bool online)
+    {
+        if (Networks.FirstOrDefault(n => n.Id == id) is { } network)
+        {
+            network.Chat.AddNote(Loc.F(online ? Strings.Chat_CameOnline : Strings.Chat_WentOffline, name));
+        }
+    }
+
+    private void OpenChat(NetworkViewModel network)
+    {
+        SelectedNetwork = network;
+        SelectedTab = ChatTab;
+    }
+
+    private void SendChat(NetworkViewModel network, string text)
+    {
+        ChatSendResult result;
+        try
+        {
+            result = Node.SendChat(network.Id, text);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+        {
+            network.Chat.AddNote(ex.Message);
+            return;
+        }
+
+        network.Chat.AddMessage(DisplayName, text, DateTimeOffset.Now, mine: true);
+        foreach ((NodeId id, string name) in result.TooOld)
+        {
+            network.Chat.NoteTooOld(id.ToString(), name);
+        }
+
+        if (result.Sent == 0 && result.TooOld.Count == 0)
+        {
+            network.Chat.AddNote(Strings.Chat_NobodyOnline);
+        }
+    }
 
     private void ManageMember(NetworkViewModel network, MemberViewModel member, MemberCommand command)
     {

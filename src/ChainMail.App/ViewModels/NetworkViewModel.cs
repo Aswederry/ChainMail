@@ -13,8 +13,13 @@ public sealed partial class NetworkViewModel(
     Func<string?, Task<bool>> copy,
     Action<NetworkId, bool> setOn,
     Action<NetworkViewModel, MemberViewModel, MemberCommand> manage,
-    Action<NetworkId, bool> setInvitesAdminsOnly) : ObservableObject
+    Action<NetworkId, bool> setInvitesAdminsOnly,
+    Action<NetworkViewModel, string> sendChat) : ObservableObject
 {
+    private ChatViewModel? _chat;
+
+    public ChatViewModel Chat => _chat ??= new ChatViewModel(text => sendChat(this, text));
+
     private bool _invitesAdminsOnly;
 
     /// <summary>This computer's role, as text.</summary>
