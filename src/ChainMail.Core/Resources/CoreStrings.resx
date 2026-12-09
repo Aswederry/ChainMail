@@ -460,4 +460,8 @@
     <value>{1}: sharing {0} on port {2}.</value>
     <comment>{0} is a device name, {1} a network name, {2} a port number.</comment>
   </data>
+  <data name="Chat_HandlerFailed" xml:space="preserve">
+    <value>A chat message could not be shown: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
 </root>

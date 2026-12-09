@@ -4,6 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
+    <!-- Languages whose resources are published: add a language here when adding its translation (en;it, ...). -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <Version>0.5.0</Version>
     <Product>ChainMail</Product>

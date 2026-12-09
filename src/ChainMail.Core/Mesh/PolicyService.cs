@@ -21,6 +21,7 @@ internal sealed class PolicyService(MeshContext ctx)
     private readonly List<(string Network, string By)> _removals = [];
     private readonly Dictionary<ulong, byte[]> _stashedKeys = new();
     private readonly Dictionary<NetworkId, long> _lastKeyRequestAt = new();
+    private readonly Dictionary<Peer, long> _answeredRequestAt = new();
 
     /// <summary>Our own latest change, made again if a competing change with the same number wins.</summary>
     private sealed record PendingChange(ulong Version, byte[] Signature, Func<NetworkPolicy, NetworkPolicy> Change, byte[]? NewKey);
@@ -167,10 +168,24 @@ internal sealed class PolicyService(MeshContext ctx)
 
     public void OnPolicyRequest(Peer from, ReadOnlySpan<byte> body)
     {
-        if (from.Network.IsJoining || !ControlMessages.TryReadPolicyRequest(body, out ulong have))
+        if (from.Network.IsJoining || from.Network.IsRemoved(from.Id) || !ControlMessages.TryReadPolicyRequest(body, out ulong have))
         {
             return;
         }
+
+        // Answering sends a lot for a little: at most once per member per cooldown.
+        long now = MeshContext.Now;
+        if (_answeredRequestAt.TryGetValue(from, out long last) && now - last < RequestCooldownMs)
+        {
+            return;
+        }
+
+        if (_answeredRequestAt.Count > 1024)
+        {
+            _answeredRequestAt.Clear();
+        }
+
+        _answeredRequestAt[from] = now;
 
         foreach (NetworkPolicy policy in from.Network.PolicyHistory)
         {

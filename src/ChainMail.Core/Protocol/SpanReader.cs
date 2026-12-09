@@ -138,7 +138,7 @@ internal ref struct SpanReader
     public string LongText(int maxBytes)
     {
         int length = U16();
-        if (_failed || length > maxBytes)
+        if (_failed || length > maxBytes || length > Remaining)
         {
             _failed = true;
             return "";

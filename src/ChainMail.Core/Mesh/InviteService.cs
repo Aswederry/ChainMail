@@ -84,7 +84,7 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
                 throw new InvalidOperationException(CoreStrings.Invite_NotMember);
             }
 
-            if (network.Policy is { InvitesAdminsOnly: true } && !network.IsAdmin(ctx.Me))
+            if (!MayInvite(network))
             {
                 throw new InvalidOperationException(CoreStrings.Invite_AdminsOnly);
             }
@@ -97,6 +97,11 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
             if (!ctx.Networks.TryGetValue(networkId, out MeshNetwork? network) || network.IsJoining)
             {
                 throw new InvalidOperationException(CoreStrings.Invite_Left);
+            }
+
+            if (!MayInvite(network))
+            {
+                throw new InvalidOperationException(CoreStrings.Invite_AdminsOnly); // the rule changed meanwhile
             }
 
             Span<byte> idBytes = stackalloc byte[8];
@@ -183,6 +188,11 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
                 throw new InvalidOperationException(CoreStrings.Invite_Used);
             }
 
+            if (!MayInvite(invite.Network))
+            {
+                throw new InvalidOperationException(CoreStrings.Invite_AdminsOnly); // made before the rule changed
+            }
+
             ReplyCode reply = ReplyCode.Decode(replyText, invite.Secret);
             if (reply.InviteId != invite.InviteId || reply.JoinerId == ctx.Me)
             {
@@ -219,12 +229,21 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
     public PendingInvite? FindByTag(ulong tag) =>
         _invites.TryGetValue(tag, out PendingInvite? invite) && !invite.IsExpired ? invite : null;
 
+    /// <summary>Whether this computer may invite people into the network under its current rule.</summary>
+    private bool MayInvite(MeshNetwork network) => network.Policy is not { InvitesAdminsOnly: true } || network.IsAdmin(ctx.Me);
+
     /// <summary>A valid invite handshake arrived: make (or find) the joiner's member entry. Under the lock.</summary>
     public Peer? AdmitJoiner(PendingInvite invite, byte[] joinerStatic)
     {
         NodeId id = NodeId.FromPublicKey(joinerStatic);
         MeshNetwork network = invite.Network;
         if (id == ctx.Me || network.IsJoining || !ctx.Networks.ContainsKey(network.Id) || network.IsRemoved(id))
+        {
+            return null;
+        }
+
+        // An invite made before only admins could invite (or before this computer stopped being one) is void.
+        if (!MayInvite(network) && !network.Peers.ContainsKey(id))
         {
             return null;
         }

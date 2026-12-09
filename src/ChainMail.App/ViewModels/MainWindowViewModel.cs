@@ -454,7 +454,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         network.Chat.Unread++;
         if (Preferences.NotifyChat)
         {
-            string text = message.Text.Length > 200 ? message.Text[..200] + "…" : message.Text;
+            string text = message.Text.Length > 200 ? message.Text[..(char.IsHighSurrogate(message.Text[199]) ? 199 : 200)] + "…" : message.Text;
             Notify(Loc.F(Strings.Chat_NotificationTitle, message.Name, network.Name), text, () => OpenChat(network));
         }
     }

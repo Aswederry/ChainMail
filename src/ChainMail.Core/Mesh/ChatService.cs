@@ -1,4 +1,5 @@
 using ChainMail.Core.Buffers;
+using ChainMail.Core.Resources;
 using ChainMail.Core.Model;
 using ChainMail.Core.Protocol;
 
@@ -66,7 +67,15 @@ internal sealed class ChatService(MeshContext ctx)
         text = text.Trim();
         if (text.Length > 0)
         {
-            Received?.Invoke(new ChatMessage(network.Id, from.Id, from.DisplayName, text, DateTimeOffset.Now));
+            try
+            {
+                Received?.Invoke(new ChatMessage(network.Id, from.Id, from.DisplayName, text, DateTimeOffset.Now));
+            }
+            catch (Exception ex)
+            {
+                // A subscriber's failure mustn't take down the receive thread.
+                ctx.Log.Error(Loc.F(CoreStrings.Chat_HandlerFailed, ex.Message));
+            }
         }
     }
 

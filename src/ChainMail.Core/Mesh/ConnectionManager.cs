@@ -16,6 +16,23 @@ internal sealed class ConnectionManager(MeshContext ctx)
     private MeshTimings T => ctx.Timings;
 
     /// <summary>Called by the handshake service (under the lock) when a session completes.</summary>
+    /// <summary>A member still on an earlier key gets the current one; one on the current key needs earlier keys no more.</summary>
+    private void TrackKeyMigration(Peer peer)
+    {
+        if (peer.SessionOnOldKey)
+        {
+            ctx.Policies.SendKey(peer);
+        }
+        else if (peer.Network.OldKeyMembers.Remove(peer.Id))
+        {
+            ctx.MarkDirty();
+            if (peer.Network.ForgetOldKeysIfDone())
+            {
+                ctx.RefreshTagIndex();
+            }
+        }
+    }
+
     /// <summary>Protocol 3 is the first that can receive a new network key.</summary>
     public const ushort KeyChangeProtocol = 3;
 
@@ -81,6 +98,11 @@ internal sealed class ConnectionManager(MeshContext ctx)
         peer.MarkReceive(now, 0);
         peer.HandshakeAttempts = 0;
         peer.NextPingAt = now + T.PingIntervalMs;
+        if (peer.WelcomePending is null)
+        {
+            TrackKeyMigration(peer); // every new session, renewals included: one may be the first on the new key
+        }
+
         if (wasAlive)
         {
             return;
@@ -94,18 +116,6 @@ internal sealed class ConnectionManager(MeshContext ctx)
         {
             ctx.Gossip.OnPeerConnected(peer);
             ctx.Shares.SendTo(peer);
-            if (peer.SessionOnOldKey)
-            {
-                ctx.Policies.SendKey(peer);
-            }
-            else if (peer.Network.OldKeyMembers.Remove(peer.Id))
-            {
-                ctx.MarkDirty();
-                if (peer.Network.ForgetOldKeysIfDone())
-                {
-                    ctx.RefreshTagIndex();
-                }
-            }
         }
 
         ctx.Paths.OnPeerConnected(peer, now);

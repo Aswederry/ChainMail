@@ -60,6 +60,11 @@ public partial class App : Application
             _window.Closed += (_, _) => desktop.Shutdown();
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
+            // Chat and presence work without a tray icon; only their notifications need one.
+            _host.ChatReceived += message => Dispatcher.UIThread.Post(() => _viewModel.OnChatMessage(message));
+            _presence = new MemberPresenceWatcher(_host);
+            _presence.MemberChanged += (network, name, online) => Dispatcher.UIThread.Post(() => _viewModel.OnMemberChanged(network, name, online));
+
             try
             {
                 TrayIconController tray = new(_viewModel, ShowWindow, () => desktop.Shutdown());
@@ -89,11 +94,8 @@ public partial class App : Application
                 }
 
                 _viewModel.NotificationRequested += (title, text, open) => Notify(title, text, arrived: true, open);
-                _host.ChatReceived += message => Dispatcher.UIThread.Post(() => _viewModel.OnChatMessage(message));
                 _updates.UpdateFound += version => Notify(Strings.Update_NotificationTitle, Loc.F(Strings.Update_NotificationText, version), arrived: true);
-                _presence = new MemberPresenceWatcher(_host);
-                _presence.MemberChanged += (network, name, online) => Dispatcher.UIThread.Post(() => _viewModel.OnMemberChanged(network, name, online));
-                _presence.Changed += (title, text, arrived) => Dispatcher.UIThread.Post(() =>
+                _presence!.Changed += (title, text, arrived) => Dispatcher.UIThread.Post(() =>
                 {
                     if (preferences.NotifyMemberChanges)
                     {

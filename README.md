@@ -129,7 +129,7 @@ A second instance can be run on the same computer by setting `CHAINMAIL_DATA_DIR
 
 ### Translation
 
-All text shown to users is kept in two resource files: `src/ChainMail.App/Resources/Strings.resx` for the interface and `src/ChainMail.Core/Resources/CoreStrings.resx` for the activity log and error messages. A translation consists of a copy of each file named with a language code, such as `Strings.it.resx` and `CoreStrings.it.resx`, in which the values are translated and the names left unchanged. Placeholders such as `{0}` are kept, and the comment beside an entry describes what each placeholder holds. Entries missing from a translation appear in English. Every language with a translation is listed automatically in the language setting, which takes effect after a restart.
+All text shown to users is kept in two resource files: `src/ChainMail.App/Resources/Strings.resx` for the interface and `src/ChainMail.Core/Resources/CoreStrings.resx` for the activity log and error messages. A translation consists of a copy of each file named with a language code, such as `Strings.it.resx` and `CoreStrings.it.resx`, in which the values are translated and the names left unchanged. Placeholders such as `{0}` are kept, and the comment beside an entry describes what each placeholder holds. Entries missing from a translation appear in English. Every language with a translation is listed automatically in the language setting, which takes effect after a restart. The language code must also be added to `SatelliteResourceLanguages` in `Directory.Build.props` (for example `en;it`); otherwise published builds leave the translation out.
 
 ### Releases
 
