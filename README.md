@@ -24,6 +24,10 @@ A network is created by one of its future members. To admit another person, an e
 
 Members who join later are introduced to the rest of the network automatically, so each newcomer needs to exchange codes with only one existing member.
 
+### Roles
+
+The member who creates a network is its owner. The owner can appoint other members as admins and remove anyone; admins can remove ordinary members and decide whether every member or only admins may invite new ones. A removed member is disconnected and cannot return without a new invite from an admin. Networks created before version 0.4 have no owner: when the first such change is made, every member at that time becomes an admin.
+
 ### Everyday operation
 
 ChainMail can be switched off without leaving its networks. While off, it disconnects from every network, removes the virtual adapter and closes its network port, and other members see the computer as offline; the setting is remembered between sessions. Individual networks can be switched off in the same way, which disconnects only their members and removes only their address from the adapter. The application can minimize to the Windows notification area, where its icon is shown in grey while it is switched off.
@@ -63,6 +67,8 @@ When two members cannot establish a direct connection, their traffic is relayed 
 ### Security
 
 Connections are established with a handshake modeled on the Noise Protocol Framework, using elliptic-curve cryptography on the NIST P-256 curve and HKDF-SHA256 for key derivation. Traffic is encrypted with AES-256-GCM, and session keys are replaced periodically. Private keys stored on disk are encrypted with the Windows Data Protection API (DPAPI).
+
+Every member holds a shared network key, which is required to connect. Roles and removals are recorded in a network policy whose successive versions are each signed by the owner or an admin of the previous version, so members verify every change in order; a network's identifier is derived from its owner's public key, which prevents others from claiming ownership. Removing a member also replaces the network key. The new key is sent only over existing encrypted connections, while the previous key remains accepted from members who were already known when it was replaced, so that members who were offline at the time can still reconnect and receive it. Members running versions older than 0.4 cannot receive a new key and are disconnected until they update.
 
 ## Limitations
 
