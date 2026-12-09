@@ -20,9 +20,13 @@ The program is distributed as a single self-contained executable of about 24 MB.
 
 ## Usage
 
-A network is created by one of its future members. To admit another person, an existing member generates an invite code and sends it to them through any messaging service. The recipient enters the code in ChainMail, which produces a reply code to be sent back; once the inviting member enters the reply code, the two computers connect directly. Invite codes can be used only once and expire after 30 minutes.
+A network is created by one of its future members. To admit another person, an existing member generates an invite code and sends it to them through any messaging service. The recipient enters the code in ChainMail, which immediately tries to connect to the inviting member. If that succeeds, as it usually does when the inviting member's router accepts the connection, nothing more is needed. Otherwise ChainMail produces a reply code to be sent back; once the inviting member enters it, both computers try to reach each other at the same time, which works through most routers. Both members are told which of the two methods made the connection. Invite codes can be used only once and expire after 30 minutes.
 
 Members who join later are introduced to the rest of the network automatically, so each newcomer needs to exchange codes with only one existing member.
+
+### Names
+
+Members can be reached by name as well as by address. Each member's display name, reduced to lowercase letters, digits and hyphens, is available as `name.network.chainmail`, and also as `name.chainmail` when no other network has a member of that name; for example, a member called Sam in a network called LAN party is `sam.chainmail` or `sam.lan-party.chainmail`. The names can be used wherever an application accepts a host name, such as the direct-connect field of a game. ChainMail answers these names itself, on the loopback address 127.77.77.77, and directs Windows to send it only names ending in `.chainmail` through a Name Resolution Policy Table rule; all other name lookups are unaffected.
 
 ### Roles
 
@@ -88,6 +92,8 @@ When running with administrator rights, ChainMail stores its data in folders acc
 | `%ProgramData%\ChainMail\Users\<SID>\chainmail.log` | Activity log |
 | `%ProgramData%\ChainMail\Users\<SID>\app.json` | Interface preferences |
 | `%ProgramData%\ChainMail\native\` | Native libraries embedded in the executable and unpacked on first run |
+
+While running, ChainMail also adds a Name Resolution Policy Table rule for `.chainmail` to the Windows registry (under `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`) and removes it when it stops.
 
 `<SID>` is the Windows security identifier of the signed-in user. Development builds running without administrator rights use `%LocalAppData%\ChainMail`, or the folder named by the `CHAINMAIL_DATA_DIR` environment variable.
 
