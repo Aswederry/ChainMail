@@ -92,7 +92,7 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
 
             _handle = handle;
             ReplyCode = handle.ReplyCode;
-            WaitText = Loc.F(Strings.Join_SendReply, handle.InviterName, handle.NetworkName);
+            WaitText = Loc.F(Strings.Join_DirectOrReply, handle.InviterName, handle.NetworkName);
             Step = 1;
             _ = WaitForWelcomeAsync(handle);
         }
@@ -139,6 +139,18 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
             Owner.ShowNetwork(id);
             string address = Owner.SelectedNetwork?.MyIp ?? "";
             DoneText = Loc.F(Strings.Join_Done, handle.NetworkName, address);
+            await Task.Delay(300); // the inviter says how it went with the welcome; give a straggling packet a moment
+            string? method = handle.UsedReplyCode switch
+            {
+                true => Strings.Join_ViaReply,
+                false => Strings.Join_Direct,
+                null => null,
+            };
+            if (method is not null)
+            {
+                DoneText += " " + method;
+                Owner.Notify(Loc.F(Strings.Join_NotificationTitle, handle.NetworkName), method);
+            }
             Step = 2;
         }
         catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException)

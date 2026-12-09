@@ -49,6 +49,9 @@ public sealed record NetworkSnapshot(
     public bool CanInvite => IsOn && !IsJoining && (!InvitesAdminsOnly || IsAdmin);
 }
 
+/// <summary>Someone joined with an invite: who, at which address, and whether the reply code was needed.</summary>
+public sealed record InviteResult(NodeId Member, string Name, string Address, bool UsedReplyCode, bool HasName = false);
+
 public sealed record NodeSnapshot(
     NodeId Id,
     string DisplayName,

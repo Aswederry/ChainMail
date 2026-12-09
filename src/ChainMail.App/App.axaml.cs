@@ -83,6 +83,7 @@ public partial class App : Application
                     }
                 }
 
+                _viewModel.NotificationRequested += (title, text) => Notify(title, text, arrived: true);
                 _updates.UpdateFound += version => Notify(Strings.Update_NotificationTitle, Loc.F(Strings.Update_NotificationText, version), arrived: true);
                 _presence = new MemberPresenceWatcher(_host);
                 _presence.Changed += (title, text, arrived) => Dispatcher.UIThread.Post(() =>

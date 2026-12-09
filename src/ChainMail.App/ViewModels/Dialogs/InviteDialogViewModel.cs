@@ -64,6 +64,17 @@ public sealed partial class InviteDialogViewModel : DialogViewModel, IDisposable
 
     public override void OnRefresh(NodeSnapshot snapshot)
     {
+        // Joined directly with the invite code alone, or with the reply code: the node knows which.
+        if (HasInvite && !IsDone && Owner.IsOn && Node.GetInviteResult(InviteCode) is { HasName: true } result)
+        {
+            IsConnecting = false;
+            IsDone = true;
+            string how = result.UsedReplyCode ? Strings.Invite_JoinedViaReply : Strings.Invite_JoinedDirect;
+            Status = Loc.F(Strings.Invite_Joined, result.Name, result.Address) + " " + how;
+            Owner.Notify(Loc.F(Strings.Invite_NotificationTitle, result.Name, _network.Name), how);
+            return;
+        }
+
         if (!IsConnecting || _joinerName is null)
         {
             return;

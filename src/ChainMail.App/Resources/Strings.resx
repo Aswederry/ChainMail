@@ -211,7 +211,7 @@
     <value>Any messaging application can be used. The code admits one person and expires after 30 minutes.</value>
   </data>
   <data name="Invite_Step2" xml:space="preserve">
-    <value>2. Paste the reply code sent back by that person</value>
+    <value>2. If the person cannot connect directly, paste the reply code they send back</value>
   </data>
   <data name="Invite_Connect" xml:space="preserve">
     <value>Connect</value>
@@ -226,7 +226,7 @@
     <value>Paste the invite code received from a member of the network.</value>
   </data>
   <data name="Join_Waiting" xml:space="preserve">
-    <value>Waiting for the reply code to be entered…</value>
+    <value>Connecting…</value>
   </data>
   <data name="Join_DoneHint" xml:space="preserve">
     <value>Games can now find sessions on the local network, or connect to a member's address shown in the list.</value>
@@ -838,5 +838,29 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
   </data>
   <data name="Main_InvitesAdminsOnly" xml:space="preserve">
     <value>Only admins can invite</value>
+  </data>
+  <data name="Join_DirectOrReply" xml:space="preserve">
+    <value>Connecting to {0} directly. If no connection is made within a few seconds, send this reply code to {0}; the connection to “{1}” is then made as soon as it is entered.</value>
+    <comment>{0} is a person's name, {1} a network name.</comment>
+  </data>
+  <data name="Join_Direct" xml:space="preserve">
+    <value>The connection was made directly, without the reply code.</value>
+  </data>
+  <data name="Join_ViaReply" xml:space="preserve">
+    <value>The reply code was needed to make the connection.</value>
+  </data>
+  <data name="Join_NotificationTitle" xml:space="preserve">
+    <value>Joined “{0}”</value>
+    <comment>{0} is a network name.</comment>
+  </data>
+  <data name="Invite_JoinedDirect" xml:space="preserve">
+    <value>The connection was made directly, without a reply code.</value>
+  </data>
+  <data name="Invite_JoinedViaReply" xml:space="preserve">
+    <value>The reply code was needed to make the connection.</value>
+  </data>
+  <data name="Invite_NotificationTitle" xml:space="preserve">
+    <value>{0} joined “{1}”</value>
+    <comment>{0} is a person's name, {1} a network name.</comment>
   </data>
 </root>

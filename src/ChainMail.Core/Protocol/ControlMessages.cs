@@ -194,6 +194,23 @@ internal static class ControlMessages
         return r.Ok && r.Remaining == 0 && psk.Length == PskSize;
     }
 
+    /// <summary>Inviter to joiner, with the welcome: whether the reply code was needed (1) or the joiner got through directly (0).</summary>
+    public static int WriteJoinMethod(Span<byte> destination, bool usedReplyCode)
+    {
+        var w = new SpanWriter(destination);
+        w.U8((byte)MessageKind.JoinMethod);
+        w.U8(usedReplyCode ? (byte)1 : (byte)0);
+        return w.Position;
+    }
+
+    public static bool TryReadJoinMethod(ReadOnlySpan<byte> body, out bool usedReplyCode)
+    {
+        var r = new SpanReader(body);
+        byte value = r.U8();
+        usedReplyCode = value == 1;
+        return r.Ok && r.Remaining == 0 && value <= 1;
+    }
+
     public static int WriteKindOnly(Span<byte> destination, MessageKind kind)
     {
         if (destination.Length < 1)

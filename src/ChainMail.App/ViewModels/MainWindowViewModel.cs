@@ -386,6 +386,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }));
     }
 
+    /// <summary>A Windows notification to show: (title, text).</summary>
+    public event Action<string, string>? NotificationRequested;
+
+    internal void Notify(string title, string text) => NotificationRequested?.Invoke(title, text);
+
     private void ManageMember(NetworkViewModel network, MemberViewModel member, MemberCommand command)
     {
         if (command == MemberCommand.Remove)

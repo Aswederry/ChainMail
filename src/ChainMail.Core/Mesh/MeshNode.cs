@@ -228,6 +228,25 @@ public sealed class MeshNode : IDisposable
     public Task<string> CreateInviteAsync(NetworkId network, CancellationToken cancellationToken = default) =>
         _ctx.Invites.CreateInviteAsync(network, cancellationToken);
 
+    /// <summary>Inviter: who joined with this invite code, once they have; null before that.</summary>
+    public InviteResult? GetInviteResult(string inviteCode)
+    {
+        ulong inviteId;
+        try
+        {
+            inviteId = InviteCode.Decode(inviteCode).InviteId;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+
+        lock (_ctx.Sync)
+        {
+            return _ctx.Invites.ResultFor(inviteId);
+        }
+    }
+
     /// <summary>Inviter: the joiner's reply code was pasted. Returns the joiner's name.</summary>
     public string AcceptReplyCode(string replyCode) => _ctx.Invites.AcceptReply(replyCode);
 

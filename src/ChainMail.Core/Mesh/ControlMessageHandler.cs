@@ -65,6 +65,9 @@ internal sealed class ControlMessageHandler(MeshContext ctx)
                 case MessageKind.Welcome:
                     ctx.Joins.OnWelcome(peer, body);
                     break;
+                case MessageKind.JoinMethod:
+                    ctx.Joins.OnJoinMethod(peer, body);
+                    break;
                 case MessageKind.WelcomeAck:
                     ctx.Invites.OnWelcomeAck(peer);
                     break;

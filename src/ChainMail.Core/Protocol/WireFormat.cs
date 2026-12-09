@@ -48,4 +48,5 @@ internal enum MessageKind : byte
     PolicyRequest = 0x0E,
     KeyRequest = 0x0F,
     KeyUpdate = 0x10,
+    JoinMethod = 0x11,
 }

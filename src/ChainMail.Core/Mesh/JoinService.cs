@@ -14,8 +14,11 @@ public sealed class JoinHandle
 {
     private readonly Action _cancel;
 
-    internal JoinHandle(string replyCode, string networkName, string inviterName, Task<NetworkId> completion, Action cancel)
+    private readonly Func<bool?> _usedReplyCode;
+
+    internal JoinHandle(string replyCode, string networkName, string inviterName, Task<NetworkId> completion, Action cancel, Func<bool?> usedReplyCode)
     {
+        _usedReplyCode = usedReplyCode;
         ReplyCode = replyCode;
         NetworkName = networkName;
         InviterName = inviterName;
@@ -33,6 +36,9 @@ public sealed class JoinHandle
     /// <summary>Completes when the inviter has welcomed us into the network; faults on timeout or cancel.</summary>
     public Task<NetworkId> Completion { get; }
 
+    /// <summary>After joining: whether the reply code was needed, or the connection was made directly. Null if unknown.</summary>
+    public bool? UsedReplyCode => _usedReplyCode();
+
     public void Cancel() => _cancel();
 }
 
@@ -48,6 +54,9 @@ internal sealed class JoinAttempt
     public long NextStunRefresh { get; set; }
     public long ConnectedWithoutWelcomeSince { get; set; }
     public long LastPunchResetAt { get; set; }
+
+    /// <summary>Whether the inviter needed our reply code; null until it says (or if it predates 0.4).</summary>
+    public bool? UsedReplyCode { get; set; }
 
     public void ZeroSecret() => CryptographicOperations.ZeroMemory(Invite.Secret);
 }
@@ -137,7 +146,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
 
         string networkName = Log.SanitizeText(attempt.Invite.NetworkName).Trim();
         string inviterName = Log.SanitizeText(attempt.Invite.InviterName).Trim();
-        return new JoinHandle(reply, networkName, inviterName, attempt.Completion.Task, () => Cancel(attempt));
+        return new JoinHandle(reply, networkName, inviterName, attempt.Completion.Task, () => Cancel(attempt), () => attempt.UsedReplyCode);
     }
 
     public void Tick(long now)
@@ -226,6 +235,14 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
     }
 
     /// <summary>The inviter handed us the network key and our address. Under the lock.</summary>
+    public void OnJoinMethod(Peer from, ReadOnlySpan<byte> body)
+    {
+        if (ControlMessages.TryReadJoinMethod(body, out bool usedReplyCode) && _attempts.Find(a => a.Inviter == from) is { } attempt)
+        {
+            attempt.UsedReplyCode = usedReplyCode;
+        }
+    }
+
     public void OnWelcome(Peer from, ReadOnlySpan<byte> body)
     {
         if (!ControlMessages.TryReadWelcome(body, out WelcomeMessage welcome))

@@ -144,6 +144,22 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
         }
     }
 
+    private readonly Dictionary<ulong, (MeshNetwork Network, InviteResult Result)> _results = new();
+
+    /// <summary>How a used invite ended, once the new member has confirmed. Under the lock.</summary>
+    public InviteResult? ResultFor(ulong inviteId)
+    {
+        if (!_results.TryGetValue(inviteId, out (MeshNetwork Network, InviteResult Result) entry))
+        {
+            return null;
+        }
+
+        // The name arrives with the member's signed record, which can come after the welcome is confirmed.
+        return entry.Network.Peers.TryGetValue(entry.Result.Member, out Peer? peer)
+            ? entry.Result with { Name = peer.DisplayName, Address = peer.VirtualIpText, HasName = peer.Record.IsSigned }
+            : entry.Result;
+    }
+
     /// <summary>The joiner's reply code was pasted: verify HMAC, pin joiner identity, and start punching.</summary>
     public string AcceptReply(string replyText) => AcceptReply(replyText, out _);
 
@@ -278,6 +294,12 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
         }
 
         peer.WelcomePending = null;
+        if (_results.Count >= 16)
+        {
+            _results.Clear();
+        }
+
+        _results[invite.InviteId] = (peer.Network, new InviteResult(peer.Id, peer.DisplayName, peer.VirtualIpText, invite.ExpectedJoinerId is not null));
         RemoveInvite(invite.InviteId);
         ctx.Log.Info(Loc.F(CoreStrings.Invite_Joined, peer.Network.Name, Log.SanitizeText(peer.DisplayName), ctx.Describe(peer.Record.VirtualIp)));
         // Now that the joiner has exited IsJoining, send our full signed Roster and Neighbors immediately.
@@ -484,6 +506,10 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
     private void SendWelcome(Peer peer, long now)
     {
         MeshNetwork network = peer.Network;
+        Span<byte> method = stackalloc byte[2];
+        int methodLength = ControlMessages.WriteJoinMethod(method, peer.WelcomePending?.ExpectedJoinerId is not null);
+        ctx.Sender.Send(peer, method[..methodLength]);
+
         var welcome = new WelcomeMessage(network.Id, network.Name, network.Psk, network.SubnetBase, peer.Record.VirtualIp);
         Span<byte> buffer = Scratch.Build;
         int length = ControlMessages.WriteWelcome(buffer, welcome);
