@@ -188,11 +188,13 @@ internal static class ConfigMapper
                     foreach (ShareConfig share in saved.Shares)
                     {
                         var protocols = (share.Tcp ? Sharing.ShareProtocols.Tcp : 0) | (share.Udp ? Sharing.ShareProtocols.Udp : 0);
-                        if (share.Id != 0 && share.Name.Length > 0 && IPv4.TryParse(share.Device, out uint device) &&
+                        if (share.Id != 0 && share.Name.Length > 0 && IPv4.TryParse(share.Device, out uint device) && Sharing.SharedDevice.IsAllowedTarget(device) &&
+                            network.Shares.All(s => s.Id != share.Id) &&
                             share.Port is > 0 and <= ushort.MaxValue && share.DevicePort is > 0 and <= ushort.MaxValue &&
                             protocols != 0 && network.Shares.Count < Sharing.SharedDevice.MaxPerNetwork)
                         {
-                            network.Shares.Add(new Sharing.SharedDevice(share.Id, share.Name, (ushort)share.Port, protocols, device, (ushort)share.DevicePort));
+                            string name = Log.SanitizeText(share.Name).Trim();
+                            network.Shares.Add(new Sharing.SharedDevice(share.Id, name.Length > 0 ? name : "?", (ushort)share.Port, protocols, device, (ushort)share.DevicePort));
                         }
                     }
 

@@ -213,7 +213,7 @@ public sealed class MeshNode : IDisposable
             name = name[..Sharing.SharedDevice.MaxNameBytes].Trim();
         }
 
-        if (!IPv4.TryParse((deviceAddress ?? "").Trim(), out uint device) || device == 0 || device >= 0xE0000000)
+        if (!IPv4.TryParse((deviceAddress ?? "").Trim(), out uint device) || !Sharing.SharedDevice.IsAllowedTarget(device))
         {
             throw new ArgumentException(CoreStrings.Share_BadAddress);
         }

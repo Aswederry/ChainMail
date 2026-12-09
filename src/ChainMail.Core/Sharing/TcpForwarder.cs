@@ -8,6 +8,7 @@ namespace ChainMail.Core.Sharing;
 internal sealed class TcpForwarder : IDisposable
 {
     private const int MaxConnections = 64;
+    private const int MaxConnectionsPerMember = 16;
     private const int BufferSize = 16 * 1024;
     private const int ConnectTimeoutMs = 5000;
 
@@ -15,6 +16,7 @@ internal sealed class TcpForwarder : IDisposable
     private readonly IPEndPoint _device;
     private readonly Func<IPAddress, bool> _admit;
     private readonly CancellationTokenSource _cts = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Socket, IPAddress> _clients = new();
     private int _active;
 
     private TcpForwarder(Socket listener, IPEndPoint device, Func<IPAddress, bool> admit)
@@ -48,6 +50,22 @@ internal sealed class TcpForwarder : IDisposable
     {
         _cts.Cancel();
         _listener.Dispose();
+        foreach (Socket client in _clients.Keys)
+        {
+            client.Dispose();
+        }
+    }
+
+    /// <summary>Closes the connections of anyone who is no longer a member.</summary>
+    public void Recheck()
+    {
+        foreach ((Socket client, IPAddress member) in _clients)
+        {
+            if (!_admit(member))
+            {
+                client.Dispose();
+            }
+        }
     }
 
     private async Task AcceptLoop()
@@ -67,6 +85,7 @@ internal sealed class TcpForwarder : IDisposable
                     return;
                 }
 
+                await Task.Delay(10, CancellationToken.None).ConfigureAwait(false); // no busy loop if the error persists
                 continue;
             }
 
@@ -76,13 +95,15 @@ internal sealed class TcpForwarder : IDisposable
                 continue;
             }
 
-            if (Interlocked.Increment(ref _active) > MaxConnections)
+            if (Interlocked.Increment(ref _active) > MaxConnections ||
+                _clients.Values.Count(m => m.Equals(remote.Address)) >= MaxConnectionsPerMember)
             {
                 Interlocked.Decrement(ref _active);
                 client.Dispose();
                 continue;
             }
 
+            _clients[client] = remote.Address;
             _ = Serve(client, ct);
         }
     }
@@ -100,6 +121,8 @@ internal sealed class TcpForwarder : IDisposable
 
             client.NoDelay = true;
             device.NoDelay = true;
+            client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true); // notice members that vanish
+            device.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
             await Task.WhenAll(Pump(client, device, ct), Pump(device, client, ct)).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is SocketException or OperationCanceledException or ObjectDisposedException)
@@ -108,6 +131,7 @@ internal sealed class TcpForwarder : IDisposable
         }
         finally
         {
+            _clients.TryRemove(client, out _);
             client.Dispose();
             device.Dispose();
             Interlocked.Decrement(ref _active);
@@ -144,7 +168,7 @@ internal sealed class TcpForwarder : IDisposable
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
         }
     }
 }

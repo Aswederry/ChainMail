@@ -11,7 +11,11 @@ namespace ChainMail.Core.Sharing;
 internal sealed class UdpForwarder : IDisposable
 {
     private const int MaxSessions = 64;
-    private const int BufferSize = 65_536;
+    private const int MaxSessionsPerMember = 16;
+    private const int ReceiveBufferSize = 65_536;
+
+    // Replies come through the virtual adapter, whose packets are far smaller than this.
+    private const int ReplyBufferSize = 16 * 1024;
     private const long IdleMs = 60_000;
     private const int SioUdpConnReset = -1744830452;
 
@@ -29,10 +33,11 @@ internal sealed class UdpForwarder : IDisposable
         _admit = admit;
     }
 
-    private sealed class Session(Socket socket, SocketAddress client)
+    private sealed class Session(Socket socket, SocketAddress client, IPAddress member)
     {
         public Socket Socket { get; } = socket;
         public SocketAddress Client { get; } = client;
+        public IPAddress Member { get; } = member;
         public long LastActive { get; set; } = Environment.TickCount64;
     }
 
@@ -55,16 +60,21 @@ internal sealed class UdpForwarder : IDisposable
         return forwarder;
     }
 
-    /// <summary>Forgets members that have been quiet for a while.</summary>
+    /// <summary>Forgets members that have been quiet for a while, or are no longer members.</summary>
     public void Sweep()
     {
         long now = Environment.TickCount64;
+        List<Session> sessions;
         lock (_gate)
         {
-            foreach ((SocketAddress key, Session session) in _sessions.Where(s => now - s.Value.LastActive > IdleMs).ToList())
+            sessions = _sessions.Values.ToList();
+        }
+
+        foreach (Session session in sessions)
+        {
+            if (now - session.LastActive > IdleMs || !_admit(session.Member))
             {
-                _sessions.Remove(key);
-                session.Socket.Dispose();
+                Drop(session);
             }
         }
     }
@@ -82,6 +92,8 @@ internal sealed class UdpForwarder : IDisposable
 
             _sessions.Clear();
         }
+
+        _cts.Dispose();
     }
 
     private static Socket NewSocket()
@@ -91,10 +103,23 @@ internal sealed class UdpForwarder : IDisposable
         return socket;
     }
 
+    private void Drop(Session session)
+    {
+        lock (_gate)
+        {
+            if (_sessions.TryGetValue(session.Client, out Session? current) && current == session)
+            {
+                _sessions.Remove(session.Client);
+            }
+        }
+
+        session.Socket.Dispose();
+    }
+
     private async Task ReceiveLoop()
     {
         CancellationToken ct = _cts.Token;
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(ReceiveBufferSize);
         var from = new SocketAddress(AddressFamily.InterNetwork);
         try
         {
@@ -107,6 +132,7 @@ internal sealed class UdpForwarder : IDisposable
                 }
                 catch (SocketException) when (!ct.IsCancellationRequested)
                 {
+                    await Task.Delay(10, ct).ConfigureAwait(false); // no busy loop if the error persists
                     continue;
                 }
 
@@ -121,9 +147,9 @@ internal sealed class UdpForwarder : IDisposable
                 {
                     await session.Socket.SendAsync(buffer.AsMemory(0, read), SocketFlags.None, ct).ConfigureAwait(false);
                 }
-                catch (SocketException)
+                catch (Exception ex) when (!ct.IsCancellationRequested && ex is SocketException or ObjectDisposedException)
                 {
-                    // the device isn't listening; the member will retry or give up
+                    // the device isn't listening, or the session was just swept: the member will retry
                 }
             }
         }
@@ -132,7 +158,7 @@ internal sealed class UdpForwarder : IDisposable
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
         }
     }
 
@@ -148,9 +174,27 @@ internal sealed class UdpForwarder : IDisposable
 
         var client = new SocketAddress(from.Family, from.Size);
         from.Buffer.CopyTo(client.Buffer);
-        if (new IPEndPoint(IPAddress.Any, 0).Create(client) is not IPEndPoint endpoint || !_admit(endpoint.Address))
+        IPAddress member;
+        try
+        {
+            if (new IPEndPoint(IPAddress.Any, 0).Create(client) is not IPEndPoint endpoint || !_admit(endpoint.Address))
+            {
+                return null;
+            }
+
+            member = endpoint.Address;
+        }
+        catch (ArgumentException)
         {
             return null;
+        }
+
+        lock (_gate)
+        {
+            if (_sessions.Count >= MaxSessions || _sessions.Values.Count(s => s.Member.Equals(member)) >= MaxSessionsPerMember)
+            {
+                return null;
+            }
         }
 
         Socket socket = NewSocket();
@@ -164,10 +208,10 @@ internal sealed class UdpForwarder : IDisposable
             return null;
         }
 
-        var session = new Session(socket, client);
+        var session = new Session(socket, client, member);
         lock (_gate)
         {
-            if (_sessions.Count >= MaxSessions || _cts.IsCancellationRequested)
+            if (_cts.IsCancellationRequested)
             {
                 socket.Dispose();
                 return null;
@@ -180,11 +224,11 @@ internal sealed class UdpForwarder : IDisposable
         return session;
     }
 
-    /// <summary>Sends the device's replies back to the member.</summary>
+    /// <summary>Sends the device's replies back to the member; ends (and forgets the session) when it's swept.</summary>
     private async Task ReplyLoop(Session session)
     {
         CancellationToken ct = _cts.Token;
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(ReplyBufferSize);
         try
         {
             while (!ct.IsCancellationRequested)
@@ -196,19 +240,31 @@ internal sealed class UdpForwarder : IDisposable
                 }
                 catch (SocketException) when (!ct.IsCancellationRequested)
                 {
+                    await Task.Delay(10, ct).ConfigureAwait(false);
                     continue;
                 }
 
                 session.LastActive = Environment.TickCount64;
-                await _socket.SendToAsync(buffer.AsMemory(0, read), SocketFlags.None, session.Client, ct).ConfigureAwait(false);
+                try
+                {
+                    await _socket.SendToAsync(buffer.AsMemory(0, read), SocketFlags.None, session.Client, ct).ConfigureAwait(false);
+                }
+                catch (SocketException) when (!ct.IsCancellationRequested)
+                {
+                    // the member is briefly unreachable; later replies may get through
+                }
             }
         }
-        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
         {
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+            if (!ct.IsCancellationRequested)
+            {
+                Drop(session);
+            }
         }
     }
 }

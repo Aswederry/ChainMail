@@ -137,6 +137,9 @@ public class SharingTests
         Assert.Throws<ArgumentException>(() => alex.Node.ShareDevice(net, " ", "192.168.1.20", 80, 8080, ShareProtocols.Tcp));
         Assert.Throws<ArgumentException>(() => alex.Node.ShareDevice(net, "NAS", "not an address", 80, 8080, ShareProtocols.Tcp));
         Assert.Throws<ArgumentException>(() => alex.Node.ShareDevice(net, "NAS", "224.0.0.1", 80, 8080, ShareProtocols.Tcp));
+        Assert.Throws<ArgumentException>(() => alex.Node.ShareDevice(net, "Cloud", "169.254.169.254", 80, 8080, ShareProtocols.Tcp));
+        Assert.Throws<ArgumentException>(() => alex.Node.ShareDevice(net, "Names", "127.77.77.77", 53, 5353, ShareProtocols.Udp));
+        Assert.Throws<ArgumentException>(() => alex.Node.ShareDevice(net, "Zero", "0.1.2.3", 80, 8080, ShareProtocols.Tcp));
         Assert.Throws<ArgumentException>(() => alex.Node.ShareDevice(net, "NAS", "192.168.1.20", 0, 8080, ShareProtocols.Tcp));
         Assert.Throws<ArgumentException>(() => alex.Node.ShareDevice(net, "NAS", "192.168.1.20", 80, 8080, ShareProtocols.None));
         Assert.Throws<ArgumentException>(() => alex.Node.ShareDevice(net, "Me", myIp, 80, 8080, ShareProtocols.Tcp));

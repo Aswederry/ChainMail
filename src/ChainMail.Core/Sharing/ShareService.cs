@@ -111,6 +111,7 @@ internal sealed class ShareService(MeshContext ctx, IPAddress? listenOverrideFor
             foreach (Running running in _running.Values)
             {
                 running.Udp?.Sweep();
+                running.Tcp?.Recheck(); // a removed member's connections end
             }
         }
     }
@@ -195,9 +196,9 @@ internal sealed class ShareService(MeshContext ctx, IPAddress? listenOverrideFor
 
             foreach (Peer peer in network.PeerArray)
             {
-                if (peer.Record.VirtualIp == ip)
+                if (peer.Record.VirtualIp == ip && !peer.Record.HasLeft && !network.IsRemoved(peer.Id))
                 {
-                    return !network.IsRemoved(peer.Id);
+                    return true;
                 }
             }
 

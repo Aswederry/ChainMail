@@ -19,6 +19,13 @@ public sealed record SharedDevice(uint Id, string Name, ushort Port, ShareProtoc
 
     /// <summary>Most shared devices per member and network.</summary>
     public const int MaxPerNetwork = 16;
+
+    /// <summary>
+    /// Whether a device may be at this address: not "this network" (0.x), link-local (169.254.x, where
+    /// cloud metadata services live), multicast or broadcast, nor ChainMail's own name server.
+    /// </summary>
+    public static bool IsAllowedTarget(uint address) =>
+        (address >> 24) != 0 && (address >> 16) != 0xA9FE && address < 0xE0000000 && address != 0x7F4D4D4D;
 }
 
 /// <summary>What members learn about another member's shared device (not where it really is).</summary>
