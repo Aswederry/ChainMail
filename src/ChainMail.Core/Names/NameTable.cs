@@ -38,7 +38,7 @@ internal sealed class NameTable
             bool clash = group.Count() > 1;
             foreach (NetworkId id in group)
             {
-                networkLabels[id] = clash ? Join(group.Key, id.ToString()[..4]) : group.Key;
+                networkLabels[id] = clash ? Join(group.Key, id.ToString()[..8]) : group.Key;
             }
         }
 
@@ -51,7 +51,7 @@ internal sealed class NameTable
                 bool clash = group.Count() > 1;
                 foreach (NameEntry e in group)
                 {
-                    memberLabels[(e.Network, e.Member)] = clash ? Join(group.Key, e.Member.ToShortString()[..4]) : group.Key;
+                    memberLabels[(e.Network, e.Member)] = clash ? Join(group.Key, e.Member.ToShortString()) : group.Key;
                 }
             }
         }
@@ -70,18 +70,57 @@ internal sealed class NameTable
             }
 
             string full = $"{member}.{networkLabels[e.Network]}.{Suffix}";
-            table._addresses[full] = e.Address;
+            table.Add(full, e.Address);
             string preferred = full;
             if (shortCounts[member] == 1)
             {
                 preferred = $"{member}.{Suffix}";
-                table._addresses[preferred] = e.Address;
+                table.Add(preferred, e.Address);
             }
 
             table._preferred[(e.Network, e.Member)] = preferred;
         }
 
+        // A name two members ended up with (someone picked a name like another's with its id added)
+        // answers for neither, rather than for whichever came last.
+        foreach ((NetworkId network, NodeId member) key in table._preferred.Keys.ToList())
+        {
+            if (!table._conflicts.Contains(table._preferred[key]))
+            {
+                continue;
+            }
+
+            string full = $"{memberLabels[key]}.{networkLabels[key.network]}.{Suffix}";
+            if (table._conflicts.Contains(full))
+            {
+                table._preferred.Remove(key);
+            }
+            else
+            {
+                table._preferred[key] = full;
+            }
+        }
+
         return table;
+    }
+
+    private readonly HashSet<string> _conflicts = new(StringComparer.Ordinal);
+
+    private void Add(string name, uint address)
+    {
+        if (_conflicts.Contains(name))
+        {
+            return;
+        }
+
+        if (_addresses.TryGetValue(name, out uint existing) && existing != address)
+        {
+            _addresses.Remove(name);
+            _conflicts.Add(name);
+            return;
+        }
+
+        _addresses[name] = address;
     }
 
     /// <summary>The address for a name (any case, with or without the final dot).</summary>

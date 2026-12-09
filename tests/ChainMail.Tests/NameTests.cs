@@ -68,6 +68,24 @@ public class NameTests
         Assert.True(table.TryResolve(second, out uint b) && b == 2);
     }
 
+    [Fact]
+    public void Table_NeverLetsOneMemberTakeAnothersName()
+    {
+        NodeId one = Node(1), two = Node(2), impostor = Node(3);
+        string disambiguated = "sam-" + one.ToShortString();
+        NameTable table = NameTable.Build(
+        [
+            new NameEntry(Lan, "LAN", one, "Sam", 1),
+            new NameEntry(Lan, "LAN", two, "Sam", 2),
+            new NameEntry(Lan, "LAN", impostor, disambiguated, 3),
+        ]);
+
+        // The impostor's chosen name equals Sam's disambiguated one: it resolves to nobody.
+        Assert.False(table.TryResolve(disambiguated + ".chainmail", out _));
+        Assert.False(table.TryResolve(disambiguated + ".lan.chainmail", out _));
+        Assert.True(table.TryResolve(table.NameOf(Lan, two)!, out uint b) && b == 2);
+    }
+
     private static byte[] Query(string name, ushort type = 1, ushort id = 0x1234)
     {
         var bytes = new List<byte> { (byte)(id >> 8), (byte)id, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0 };
