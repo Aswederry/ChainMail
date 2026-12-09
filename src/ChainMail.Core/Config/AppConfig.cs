@@ -139,7 +139,12 @@ public sealed class NetworkConfig
 
     internal void Normalize()
     {
+        // A hand-edited or damaged file may hold nulls (JSON "null") in any list.
         _members.RemoveAll(static m => m is null);
+        _policies.RemoveAll(static p => p is null);
+        _oldKeys.RemoveAll(static k => k is null);
+        _oldKeyMembers.RemoveAll(static m => m is null);
+        _shares.RemoveAll(static s => s is null);
         foreach (MemberConfig member in _members)
         {
             member.Normalize();

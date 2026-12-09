@@ -16,7 +16,8 @@ internal static class MemberActions
     public static bool TryGetAddress(string? text, out string address)
     {
         address = "";
-        if (IPAddress.TryParse(text, out IPAddress? parsed) && parsed.AddressFamily == AddressFamily.InterNetwork)
+        if (IPAddress.TryParse(text, out IPAddress? parsed) && parsed.AddressFamily == AddressFamily.InterNetwork &&
+            parsed.GetAddressBytes()[0] == 10) // ChainMail addresses are all in 10.0.0.0/8
         {
             address = parsed.ToString();
             return true;
@@ -33,12 +34,13 @@ internal static class MemberActions
             return;
         }
 
-        string ping = Path.Combine(Environment.SystemDirectory, "PING.EXE");
-        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
+        // Ping itself, not a command prompt around it: ChainMail runs as administrator, and Ctrl+C in a
+        // prompt left open would hand over an administrator command line.
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"))
         {
-            UseShellExecute = true, // its own console window
+            UseShellExecute = true, // its own console window, closed with Ctrl+C or the close button
             WorkingDirectory = Environment.SystemDirectory,
-            Arguments = $"/d /k \"\"{ping}\" -t {address}\"",
+            Arguments = $"-t {address}",
         };
         Run(start, Strings.Member_Ping);
     }
