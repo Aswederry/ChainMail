@@ -28,6 +28,14 @@ Members who join later are introduced to the rest of the network automatically, 
 
 Members can be reached by name as well as by address. Each member's display name, reduced to lowercase letters, digits and hyphens, is available as `name.network.chainmail`, and also as `name.chainmail` when no other network has a member of that name; for example, a member called Sam in a network called LAN party is `sam.chainmail` or `sam.lan-party.chainmail`. The names can be used wherever an application accepts a host name, such as the direct-connect field of a game. ChainMail answers these names itself, on the loopback address 127.77.77.77, and directs Windows to send it only names ending in `.chainmail` through a Name Resolution Policy Table rule; all other name lookups are unaffected.
 
+### Chat
+
+Each network has a chat, shown in a tab beside its member list. Messages are sent directly to the members connected at the time, over the same encrypted connections as other traffic; they are not stored on any server or on disk, and members who are offline do not receive them later. The chat also notes when members come online or go offline. A message that arrives while the chat is not in view shows a Windows notification, which can be turned off in the settings. Members running versions older than 0.5 cannot receive chat messages; the sender is told which members these are.
+
+### Shared devices
+
+A member can share a device on their local network, such as a network storage device or a game server running on another computer, or a server on their own computer that accepts only local connections. Other members reach the device through the sharing member's computer, at that member's name or address and a port chosen when sharing; for example, a server shared by Sam on port 25565 is reached at `sam.chainmail:25565`. ChainMail forwards TCP connections, UDP traffic or both, accepts them only from members of the network, and does not reveal the device's actual address to other members. Each network lists the devices shared with it in a separate tab.
+
 ### Roles
 
 The member who creates a network is its owner. The owner can appoint other members as admins and remove anyone; admins can remove ordinary members and decide whether every member or only admins may invite new ones. A removed member is disconnected and cannot return without a new invite from an admin. Networks created before version 0.4 have no owner: when the first such change is made, every member at that time becomes an admin.
@@ -93,7 +101,7 @@ When running with administrator rights, ChainMail stores its data in folders acc
 | `%ProgramData%\ChainMail\Users\<SID>\app.json` | Interface preferences |
 | `%ProgramData%\ChainMail\native\` | Native libraries embedded in the executable and unpacked on first run |
 
-While running, ChainMail also adds a Name Resolution Policy Table rule for `.chainmail` to the Windows registry (under `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`) and removes it when it stops.
+While running, ChainMail also adds a Name Resolution Policy Table rule for `.chainmail` to the Windows registry (under `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`) and removes it when it stops. When installed, it maintains Windows Firewall rules that let members ping the computer and reach its shared devices, limited to ChainMail's own addresses and the network subnets; uninstalling removes them.
 
 `<SID>` is the Windows security identifier of the signed-in user. Development builds running without administrator rights use `%LocalAppData%\ChainMail`, or the folder named by the `CHAINMAIL_DATA_DIR` environment variable.
 

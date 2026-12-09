@@ -248,7 +248,7 @@
               <TabItem Header="{Binding SelectedNetwork.Chat.Header, FallbackValue=''}">
                 <DockPanel>
                   <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
-                    <TextBox Text="{Binding SelectedNetwork.Chat.Draft, FallbackValue=''}" Watermark="{x:Static r:Strings.Chat_Watermark}"
+                    <TextBox Text="{Binding SelectedNetwork.Chat.Draft, FallbackValue=''}" PlaceholderText="{x:Static r:Strings.Chat_Watermark}"
                              MaxLength="300" IsEnabled="{Binding CanUseNetwork}">
                       <TextBox.KeyBindings>
                         <KeyBinding Gesture="Enter" Command="{Binding SelectedNetwork.Chat.SendCommand, FallbackValue={x:Null}}" />
