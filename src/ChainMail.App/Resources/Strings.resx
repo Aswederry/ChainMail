@@ -778,4 +778,14 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
   <data name="Main_NetworkOffNotice" xml:space="preserve">
     <value>This network is switched off. Its members cannot be reached and see this computer as offline.</value>
   </data>
+  <data name="Settings_NotificationSound" xml:space="preserve">
+    <value>Play a sound with notifications</value>
+  </data>
+  <data name="Settings_Volume" xml:space="preserve">
+    <value>Volume</value>
+  </data>
+  <data name="Settings_PlaySound" xml:space="preserve">
+    <value>Play</value>
+    <comment>Button that plays the notification sound as a sample.</comment>
+  </data>
 </root>

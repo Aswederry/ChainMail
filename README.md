@@ -26,7 +26,9 @@ Members who join later are introduced to the rest of the network automatically, 
 
 ### Everyday operation
 
-ChainMail can be switched off without leaving its networks. While off, it disconnects from every network, removes the virtual adapter and closes its network port, and other members see the computer as offline; the setting is remembered between sessions. The application can minimize to the Windows notification area, where its icon is shown in grey while it is switched off.
+ChainMail can be switched off without leaving its networks. While off, it disconnects from every network, removes the virtual adapter and closes its network port, and other members see the computer as offline; the setting is remembered between sessions. Individual networks can be switched off in the same way, which disconnects only their members and removes only their address from the adapter. The application can minimize to the Windows notification area, where its icon is shown in grey while it is switched off.
+
+When members come online or go offline, ChainMail shows a Windows notification, optionally accompanied by a short chime whose volume is set in Settings. The chime is not played while a full-screen application, such as a game, is running.
 
 To limit accidental disclosure, for example during screen sharing or streaming, public IP addresses are hidden in the interface until clicked. This applies to the user's own address, the addresses of other members, and addresses in the activity log.
 

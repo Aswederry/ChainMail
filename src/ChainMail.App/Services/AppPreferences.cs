@@ -20,6 +20,12 @@ internal sealed class AppPreferences
     /// <summary>Windows notifications when members come online or go offline.</summary>
     public bool NotifyMemberChanges { get; set; } = true;
 
+    /// <summary>ChainMail's chime plays with its notifications.</summary>
+    public bool NotificationSound { get; set; } = true;
+
+    /// <summary>Volume of the chime, 0-100.</summary>
+    public int NotificationVolume { get; set; } = 50;
+
     /// <summary>Look for new releases on GitHub at start and twice a day.</summary>
     public bool CheckForUpdates { get; set; } = true;
 

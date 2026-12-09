@@ -1,3 +1,4 @@
+using ChainMail.App.Services.Shell;
 using ChainMail.App.Resources;
 using System.Diagnostics;
 using ChainMail.App.Services;
@@ -47,6 +48,13 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
     private bool _notifyMemberChanges;
 
     [ObservableProperty]
+    private bool _notificationSound;
+
+    /// <summary>0-100; a double because that's what the slider gives.</summary>
+    [ObservableProperty]
+    private double _notificationVolume;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StartMenuButtonText))]
     private bool _inStartMenu;
 
@@ -59,6 +67,10 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
 
     private bool _originalStartWithWindows;
     private bool _startupStateKnown;
+
+    /// <summary>Plays the chime at the chosen volume, so it can be tried before saving.</summary>
+    [RelayCommand]
+    private void PlaySound() => NotificationChime.Play(arrived: true, (int)Math.Round(NotificationVolume), evenIfBusy: true);
 
     public SettingsDialogViewModel(MainWindowViewModel owner)
         : base(owner)
@@ -74,6 +86,8 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         _checkForUpdates = owner.Preferences.CheckForUpdates;
         _selectedLanguage = Languages.FirstOrDefault(l => l.Code == owner.Preferences.Language) ?? Languages[0];
         _notifyMemberChanges = owner.Preferences.NotifyMemberChanges;
+        _notificationSound = owner.Preferences.NotificationSound;
+        _notificationVolume = Math.Clamp(owner.Preferences.NotificationVolume, 0, 100);
         _inStartMenu = StartMenuShortcut.Exists;
         _ = LoadStartupStateAsync();
     }
@@ -216,10 +230,14 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
             IsWorking = false;
         }
 
+        int volume = (int)Math.Round(NotificationVolume);
         if (Owner.Preferences.MinimizeToTray != MinimizeToTray || Owner.Preferences.CheckForUpdates != CheckForUpdates ||
-            Owner.Preferences.NotifyMemberChanges != NotifyMemberChanges)
+            Owner.Preferences.NotifyMemberChanges != NotifyMemberChanges || Owner.Preferences.NotificationSound != NotificationSound ||
+            Owner.Preferences.NotificationVolume != volume)
         {
             Owner.Preferences.NotifyMemberChanges = NotifyMemberChanges;
+            Owner.Preferences.NotificationSound = NotificationSound;
+            Owner.Preferences.NotificationVolume = volume;
             Owner.Preferences.MinimizeToTray = MinimizeToTray;
             Owner.Preferences.CheckForUpdates = CheckForUpdates;
             Owner.Preferences.Save();

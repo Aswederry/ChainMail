@@ -66,6 +66,15 @@
           <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_NotifyMembers}" />
         </CheckBox>
 
+        <CheckBox IsChecked="{Binding NotificationSound}">
+          <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_NotificationSound}" />
+        </CheckBox>
+        <Grid ColumnDefinitions="Auto,*,Auto" Margin="28,0,0,0" IsEnabled="{Binding NotificationSound}">
+          <TextBlock Text="{x:Static r:Strings.Settings_Volume}" Classes="muted" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding NotificationVolume}" Margin="12,0" VerticalAlignment="Center" />
+          <Button Grid.Column="2" Content="{x:Static r:Strings.Settings_PlaySound}" Command="{Binding PlaySoundCommand}" />
+        </Grid>
+
         <CheckBox IsChecked="{Binding StartWithWindows}" IsEnabled="{Binding CanChangeIntegration}">
           <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_StartWithWindows}" />
         </CheckBox>

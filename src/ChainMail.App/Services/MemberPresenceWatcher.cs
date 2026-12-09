@@ -29,8 +29,8 @@ internal sealed class MemberPresenceWatcher : IDisposable
         _timer = new Timer(_ => Poll(), null, Interval, Interval);
     }
 
-    /// <summary>(title, text) of a notification to show.</summary>
-    public event Action<string, string>? Changed;
+    /// <summary>(title, text, whether members arrived rather than left) of a notification to show.</summary>
+    public event Action<string, string, bool>? Changed;
 
     public void Dispose() => _timer.Dispose();
 
@@ -112,12 +112,12 @@ internal sealed class MemberPresenceWatcher : IDisposable
 
         if (came.Count > 0)
         {
-            Changed?.Invoke(came.Count == 1 ? Strings.Presence_OnlineTitle : Strings.Presence_OnlineTitleMany, Summarize(came, Strings.Presence_OnlineOne, Strings.Presence_OnlineFew, Strings.Presence_OnlineMany));
+            Changed?.Invoke(came.Count == 1 ? Strings.Presence_OnlineTitle : Strings.Presence_OnlineTitleMany, Summarize(came, Strings.Presence_OnlineOne, Strings.Presence_OnlineFew, Strings.Presence_OnlineMany), true);
         }
 
         if (went.Count > 0)
         {
-            Changed?.Invoke(went.Count == 1 ? Strings.Presence_OfflineTitle : Strings.Presence_OfflineTitleMany, Summarize(went, Strings.Presence_OfflineOne, Strings.Presence_OfflineFew, Strings.Presence_OfflineMany));
+            Changed?.Invoke(went.Count == 1 ? Strings.Presence_OfflineTitle : Strings.Presence_OfflineTitleMany, Summarize(went, Strings.Presence_OfflineOne, Strings.Presence_OfflineFew, Strings.Presence_OfflineMany), false);
         }
     }
 

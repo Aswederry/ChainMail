@@ -1,3 +1,4 @@
+using ChainMail.App.Services.Shell;
 using ChainMail.App.Resources;
 using Avalonia;
 using Avalonia.Controls;
@@ -73,16 +74,22 @@ public partial class App : Application
                         _window.Show();
                     }
                 };
-                _updates.UpdateFound += version => tray.ShowNotification(
-                    Strings.Update_NotificationTitle,
-                    Loc.F(Strings.Update_NotificationText, version),
-                    ShowWindow);
+                void Notify(string title, string text, bool arrived)
+                {
+                    tray.ShowNotification(title, text, ShowWindow);
+                    if (preferences.NotificationSound)
+                    {
+                        NotificationChime.Play(arrived, preferences.NotificationVolume);
+                    }
+                }
+
+                _updates.UpdateFound += version => Notify(Strings.Update_NotificationTitle, Loc.F(Strings.Update_NotificationText, version), arrived: true);
                 _presence = new MemberPresenceWatcher(_host);
-                _presence.Changed += (title, text) => Dispatcher.UIThread.Post(() =>
+                _presence.Changed += (title, text, arrived) => Dispatcher.UIThread.Post(() =>
                 {
                     if (preferences.NotifyMemberChanges)
                     {
-                        tray.ShowNotification(title, text, ShowWindow);
+                        Notify(title, text, arrived);
                     }
                 });
             }
