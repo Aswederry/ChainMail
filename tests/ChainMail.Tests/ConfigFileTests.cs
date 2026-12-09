@@ -24,6 +24,9 @@ public class ConfigFileTests
                 SelfVersion = 5,
                 Off = true,
                 Policies = ["cG9saWN5"],
+                OldKeys = [Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray())],
+                OldKeyMembers = ["member"],
+                Shares = [new ShareConfig { Id = 9, Name = "NAS", Device = "192.168.1.20", DevicePort = 445, Port = 4450, Tcp = true }],
             });
             store.Save(config);
 
@@ -32,6 +35,10 @@ public class ConfigFileTests
             Assert.Equal(["cG9saWN5"], loaded.Policies);
             Assert.Equal(config.Networks[0].Psk, loaded.Psk);
             Assert.Equal(5ul, loaded.SelfVersion);
+            Assert.Equal(config.Networks[0].OldKeys, loaded.OldKeys);
+            Assert.Equal(["member"], loaded.OldKeyMembers);
+            ShareConfig share = Assert.Single(loaded.Shares);
+            Assert.Equal(("NAS", "192.168.1.20", 445, 4450, true, false), (share.Name, share.Device, share.DevicePort, share.Port, share.Tcp, share.Udp));
         }
         finally
         {

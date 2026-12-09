@@ -57,6 +57,16 @@ internal static class ConfigMapper
                 Policies = network.PolicyHistory.Select(EncodePolicy).ToList(),
                 OldKeys = network.OldKeys.Select(k => Convert.ToBase64String(k.Psk)).ToList(),
                 OldKeyMembers = network.OldKeyMembers.Select(m => m.ToString()).ToList(),
+                Shares = network.Shares.Select(s => new ShareConfig
+                {
+                    Id = s.Id,
+                    Name = s.Name,
+                    Device = IPv4.Format(s.DeviceAddress),
+                    DevicePort = s.DevicePort,
+                    Port = s.Port,
+                    Tcp = s.Protocols.HasFlag(Sharing.ShareProtocols.Tcp),
+                    Udp = s.Protocols.HasFlag(Sharing.ShareProtocols.Udp),
+                }).ToList(),
             };
 
             foreach (Peer peer in network.Peers.Values)
@@ -164,6 +174,17 @@ internal static class ConfigMapper
                         byte[] bytes = Convert.FromBase64String(oldKey);
                         network.AddOldKey(bytes);
                         CryptographicOperations.ZeroMemory(bytes);
+                    }
+
+                    foreach (ShareConfig share in saved.Shares)
+                    {
+                        var protocols = (share.Tcp ? Sharing.ShareProtocols.Tcp : 0) | (share.Udp ? Sharing.ShareProtocols.Udp : 0);
+                        if (share.Id != 0 && share.Name.Length > 0 && IPv4.TryParse(share.Device, out uint device) &&
+                            share.Port is > 0 and <= ushort.MaxValue && share.DevicePort is > 0 and <= ushort.MaxValue &&
+                            protocols != 0 && network.Shares.Count < Sharing.SharedDevice.MaxPerNetwork)
+                        {
+                            network.Shares.Add(new Sharing.SharedDevice(share.Id, share.Name, (ushort)share.Port, protocols, device, (ushort)share.DevicePort));
+                        }
                     }
 
                     foreach (string member in saved.OldKeyMembers)

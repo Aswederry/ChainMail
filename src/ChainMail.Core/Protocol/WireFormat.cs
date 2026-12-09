@@ -52,4 +52,7 @@ internal enum MessageKind : byte
 
     /// <summary>A chat message to the network (protocol 4).</summary>
     Chat = 0x12,
+
+    /// <summary>The devices a member shares with the network (protocol 4).</summary>
+    Shares = 0x13,
 }

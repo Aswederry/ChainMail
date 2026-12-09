@@ -211,6 +211,48 @@ internal static class ControlMessages
         return r.Ok && r.Remaining == 0 && value <= 1;
     }
 
+    public static int WriteShares(Span<byte> destination, IReadOnlyList<Sharing.SharedDevice> shares)
+    {
+        var w = new SpanWriter(destination);
+        w.U8((byte)MessageKind.Shares);
+        int count = Math.Min(shares.Count, Sharing.SharedDevice.MaxPerNetwork);
+        w.U8((byte)count);
+        for (int i = 0; i < count; i++)
+        {
+            w.U16(shares[i].Port);
+            w.U8((byte)shares[i].Protocols);
+            w.Text(shares[i].Name, Sharing.SharedDevice.MaxNameBytes);
+        }
+
+        return w.Position;
+    }
+
+    public static bool TryReadShares(ReadOnlySpan<byte> body, out List<Sharing.SharedDeviceInfo> shares)
+    {
+        var r = new SpanReader(body);
+        int count = r.U8();
+        shares = new List<Sharing.SharedDeviceInfo>(Math.Min(count, Sharing.SharedDevice.MaxPerNetwork));
+        if (count > Sharing.SharedDevice.MaxPerNetwork)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < count && r.Ok; i++)
+        {
+            ushort port = r.U16();
+            var protocols = (Sharing.ShareProtocols)r.U8();
+            string name = r.Text(Sharing.SharedDevice.MaxNameBytes);
+            if (port == 0 || protocols is Sharing.ShareProtocols.None || (protocols & ~Sharing.ShareProtocols.Both) != 0 || name.Length == 0)
+            {
+                return false;
+            }
+
+            shares.Add(new Sharing.SharedDeviceInfo(name, port, protocols));
+        }
+
+        return r.Ok && r.Remaining == 0;
+    }
+
     /// <summary>The longest chat message, in UTF-8 bytes.</summary>
     public const int MaxChatBytes = 1000;
 

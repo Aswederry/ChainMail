@@ -65,6 +65,9 @@ internal sealed class ControlMessageHandler(MeshContext ctx)
                 case MessageKind.Welcome:
                     ctx.Joins.OnWelcome(peer, body);
                     break;
+                case MessageKind.Shares:
+                    ctx.Shares.OnShares(peer, body);
+                    break;
                 case MessageKind.Chat:
                     ctx.Chat.OnChat(peer, body);
                     break;

@@ -223,6 +223,9 @@ internal sealed class Peer
     public long OldKeyRefusedUntil { get; set; }
 
     public bool OldKeyVersionWarned { get; set; }
+
+    /// <summary>The devices this member shares with the network, as it last said.</summary>
+    public IReadOnlyList<Sharing.SharedDeviceInfo> Shares { get; set; } = [];
     public long LastPunchResetAt { get; set; }
     public long RelaySelectedAt { get; set; }
     public PathKind LastReportedPath { get; set; } = PathKind.None;

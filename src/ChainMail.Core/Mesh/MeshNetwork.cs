@@ -146,6 +146,9 @@ internal sealed class MeshNetwork(NetworkId id, string name)
     /// <summary>Lock-free snapshot of <see cref="Peers"/> for the data plane.</summary>
     public Peer[] PeerArray => _peerArray;
 
+    /// <summary>Devices this computer shares with the network.</summary>
+    public List<Sharing.SharedDevice> Shares { get; } = [];
+
     public uint BroadcastAddress => SubnetBase | 0x0000FFFF;
 
     public string SubnetText

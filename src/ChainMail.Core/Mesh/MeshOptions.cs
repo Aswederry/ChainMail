@@ -65,6 +65,9 @@ public sealed class MeshNodeOptions
     /// <summary>Whether to tell Windows to send .chainmail lookups to the name server (needs administrator rights).</summary>
     public bool InstallNameRule { get; init; }
 
+    /// <summary>Tests: shared devices listen here instead of on the virtual adapter, and admit anyone.</summary>
+    internal System.Net.IPAddress? ShareListenAddressForTests { get; init; }
+
     public NodeLog Log { get; init; } = NodeLog.Default;
 }
 

@@ -43,8 +43,12 @@ public sealed record NetworkSnapshot(
     MemberRole MyRole = MemberRole.Admin,
     bool InvitesAdminsOnly = false,
     bool HasOwner = false,
-    string? MyDnsName = null)
+    string? MyDnsName = null,
+    IReadOnlyList<DeviceSnapshot>? SharedDevices = null)
 {
+    /// <summary>Devices shared with the network, this computer's first.</summary>
+    public IReadOnlyList<DeviceSnapshot> Devices => SharedDevices ?? [];
+
     public bool IsAdmin => MyRole != MemberRole.Member;
 
     /// <summary>Whether this computer may create invites.</summary>
@@ -53,6 +57,23 @@ public sealed record NetworkSnapshot(
 
 /// <summary>Someone joined with an invite: who, at which address, and whether the reply code was needed.</summary>
 public sealed record InviteResult(NodeId Member, string Name, string Address, bool UsedReplyCode, bool HasName = false);
+
+/// <summary>
+/// A device shared with a network. Members reach it at <see cref="OwnerAddress"/>:<see cref="Port"/>.
+/// <see cref="Id"/>, <see cref="Device"/> and <see cref="Problem"/> are known only for this computer's own.
+/// </summary>
+public sealed record DeviceSnapshot(
+    NodeId Owner,
+    string OwnerName,
+    string OwnerAddress,
+    string Name,
+    ushort Port,
+    Sharing.ShareProtocols Protocols,
+    bool Mine,
+    bool Available,
+    uint Id = 0,
+    string? Device = null,
+    string? Problem = null);
 
 /// <summary>A chat message from another member, as it arrived.</summary>
 public sealed record ChatMessage(NetworkId Network, NodeId From, string Name, string Text, DateTimeOffset At);

@@ -90,6 +90,8 @@ internal sealed class MeshContext
     public PolicyService Policies { get; set; } = null!;
 
     public ChatService Chat { get; set; } = null!;
+
+    public Sharing.ShareService Shares { get; set; } = null!;
     public DataPlane DataPlane { get; set; } = null!;
 
     public NodeId Me => Identity.NodeId;

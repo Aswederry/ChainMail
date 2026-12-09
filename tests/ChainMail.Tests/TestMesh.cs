@@ -32,7 +32,7 @@ internal sealed class TestNode : IDisposable
         HelloTimeoutMs = 2500,
     };
 
-    public TestNode(string name, IConfigStore? store = null, IPEndPoint? nameServer = null)
+    public TestNode(string name, IConfigStore? store = null, IPEndPoint? nameServer = null, IPAddress? shareListen = null)
     {
         Name = name;
         Store = store ?? new MemoryConfigStore(new AppConfig { DisplayName = name });
@@ -45,6 +45,7 @@ internal sealed class TestNode : IDisposable
             Timings = FastTimings,
             Log = new NodeLog($"[{name}] "),
             NameServerEndpoint = nameServer,
+            ShareListenAddressForTests = shareListen,
         });
         Node.DataPlane.InboundObserver = packet => Received.Add(packet);
         Node.Start();

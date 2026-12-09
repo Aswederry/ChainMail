@@ -423,4 +423,41 @@
     <value>A name lookup failed: {0}</value>
     <comment>{0} is an error message.</comment>
   </data>
+  <data name="Share_NameRequired" xml:space="preserve">
+    <value>Enter a name for the device.</value>
+  </data>
+  <data name="Share_BadAddress" xml:space="preserve">
+    <value>Enter the device's address on the local network, such as 192.168.1.20.</value>
+  </data>
+  <data name="Share_BadPort" xml:space="preserve">
+    <value>Ports are numbers from 1 to 65535.</value>
+  </data>
+  <data name="Share_NoProtocol" xml:space="preserve">
+    <value>Choose TCP, UDP or both.</value>
+  </data>
+  <data name="Share_VirtualAddress" xml:space="preserve">
+    <value>That address is in a ChainMail network; members can already reach it.</value>
+  </data>
+  <data name="Share_TooMany" xml:space="preserve">
+    <value>Up to 16 devices can be shared with a network.</value>
+  </data>
+  <data name="Share_PortTaken" xml:space="preserve">
+    <value>Port {0} is already used by another shared device in this network.</value>
+    <comment>{0} is a port number.</comment>
+  </data>
+  <data name="Share_NoAdapter" xml:space="preserve">
+    <value>Sharing needs the virtual adapter, which is unavailable.</value>
+  </data>
+  <data name="Share_PortInUse" xml:space="preserve">
+    <value>port {0} is in use on this computer</value>
+    <comment>{0} is a port number. Used inside Share_StartFailed.</comment>
+  </data>
+  <data name="Share_StartFailed" xml:space="preserve">
+    <value>{1}: {0} cannot be shared ({2}).</value>
+    <comment>{0} is a device name, {1} a network name, {2} the reason.</comment>
+  </data>
+  <data name="Share_Started" xml:space="preserve">
+    <value>{1}: sharing {0} on port {2}.</value>
+    <comment>{0} is a device name, {1} a network name, {2} a port number.</comment>
+  </data>
 </root>

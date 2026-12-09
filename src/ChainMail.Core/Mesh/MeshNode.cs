@@ -69,6 +69,7 @@ public sealed class MeshNode : IDisposable
         _ctx.Gossip = new GossipService(_ctx);
         _ctx.Policies = new PolicyService(_ctx);
         _ctx.Chat = new ChatService(_ctx);
+        _ctx.Shares = new Sharing.ShareService(_ctx, options.ShareListenAddressForTests);
         _ctx.Paths = new PathService(_ctx);
         _ctx.Relay = new RelayService(_ctx);
         _ctx.Invites = new InviteService(_ctx);
@@ -193,6 +194,90 @@ public sealed class MeshNode : IDisposable
     {
         add => _ctx.Chat.Received += value;
         remove => _ctx.Chat.Received -= value;
+    }
+
+    /// <summary>
+    /// Shares a device on this computer's local network with a network's members, who reach it at this
+    /// computer's address and <paramref name="port"/>. Returns the share's id.
+    /// </summary>
+    public uint ShareDevice(NetworkId networkId, string name, string deviceAddress, int devicePort, int port, Sharing.ShareProtocols protocols)
+    {
+        name = Log.SanitizeText(name ?? "").Trim();
+        if (name.Length == 0)
+        {
+            throw new ArgumentException(CoreStrings.Share_NameRequired);
+        }
+
+        if (name.Length > Sharing.SharedDevice.MaxNameBytes)
+        {
+            name = name[..Sharing.SharedDevice.MaxNameBytes].Trim();
+        }
+
+        if (!IPv4.TryParse((deviceAddress ?? "").Trim(), out uint device) || device == 0 || device >= 0xE0000000)
+        {
+            throw new ArgumentException(CoreStrings.Share_BadAddress);
+        }
+
+        if (devicePort is < 1 or > ushort.MaxValue || port is < 1 or > ushort.MaxValue)
+        {
+            throw new ArgumentException(CoreStrings.Share_BadPort);
+        }
+
+        if ((protocols & Sharing.ShareProtocols.Both) == 0)
+        {
+            throw new ArgumentException(CoreStrings.Share_NoProtocol);
+        }
+
+        lock (_ctx.Sync)
+        {
+            MeshNetwork network = ActiveNetwork(networkId);
+            if (_ctx.IsVirtualAddress(device))
+            {
+                throw new ArgumentException(CoreStrings.Share_VirtualAddress);
+            }
+
+            if (network.Shares.Count >= Sharing.SharedDevice.MaxPerNetwork)
+            {
+                throw new InvalidOperationException(CoreStrings.Share_TooMany);
+            }
+
+            if (network.Shares.Any(s => s.Port == port && (s.Protocols & protocols) != 0))
+            {
+                throw new InvalidOperationException(Loc.F(CoreStrings.Share_PortTaken, port));
+            }
+
+            uint id;
+            do
+            {
+                id = (uint)RandomNumberGenerator.GetInt32(1, int.MaxValue);
+            }
+            while (network.Shares.Any(s => s.Id == id));
+
+            network.Shares.Add(new Sharing.SharedDevice(id, name, (ushort)port, protocols & Sharing.ShareProtocols.Both, device, (ushort)devicePort));
+            _ctx.MarkDirty();
+            _ctx.Shares.Announce(network);
+            _ctx.Shares.Tick(MeshContext.Now);
+            return id;
+        }
+    }
+
+    /// <summary>Stops sharing a device.</summary>
+    public void StopSharing(NetworkId networkId, uint id)
+    {
+        lock (_ctx.Sync)
+        {
+            if ((_ctx.Networks.TryGetValue(networkId, out MeshNetwork? network) || _ctx.PausedNetworks.TryGetValue(networkId, out network)) &&
+                network.Shares.RemoveAll(s => s.Id == id) > 0)
+            {
+                _ctx.MarkDirty();
+                if (_ctx.Networks.ContainsKey(networkId))
+                {
+                    _ctx.Shares.Announce(network);
+                }
+
+                _ctx.Shares.Tick(MeshContext.Now);
+            }
+        }
     }
 
     /// <summary>Sends a chat message to every member connected now; there's no history for later.</summary>
@@ -632,6 +717,35 @@ public sealed class MeshNode : IDisposable
                     }
                 }
 
+                List<DeviceSnapshot>? devices = null;
+                if (!n.IsJoining && (n.Shares.Count > 0 || peerArray.Any(p => p.Shares.Count > 0)))
+                {
+                    devices = [];
+                    string myAddress = names.NameOf(n.Id, Id) ?? n.MyIpText;
+                    foreach (Sharing.SharedDevice share in n.Shares)
+                    {
+                        string? problem = isOn ? _ctx.Shares.ProblemOf(n.Id, share.Id) : null;
+                        devices.Add(new DeviceSnapshot(
+                            Id, _ctx.DisplayName, myAddress, share.Name, share.Port, share.Protocols, Mine: true, Available: isOn && problem is null,
+                            share.Id, $"{IPv4.Format(share.DeviceAddress)}:{share.DevicePort}", problem));
+                    }
+
+                    foreach (Peer peer in peerArray)
+                    {
+                        if (n.IsRemoved(peer.Id))
+                        {
+                            continue;
+                        }
+
+                        string address = names.NameOf(n.Id, peer.Id) ?? peer.VirtualIpText;
+                        bool online = isOn && peer.IsAlive(now, t.SessionTimeoutMs);
+                        foreach (Sharing.SharedDeviceInfo share in peer.Shares)
+                        {
+                            devices.Add(new DeviceSnapshot(peer.Id, peer.DisplayName, address, share.Name, share.Port, share.Protocols, Mine: false, Available: online));
+                        }
+                    }
+                }
+
                 networks[ni++] = new NetworkSnapshot(
                     n.Id,
                     n.Name,
@@ -644,7 +758,8 @@ public sealed class MeshNode : IDisposable
                     n.RoleOf(Id),
                     n.Policy?.InvitesAdminsOnly == true,
                     n.Policy?.HasOwner == true,
-                    names.NameOf(n.Id, Id));
+                    names.NameOf(n.Id, Id),
+                    devices);
             }
 
             if (networks.Length > 1)
@@ -705,6 +820,7 @@ public sealed class MeshNode : IDisposable
 
         lock (_ctx.Sync)
         {
+            _ctx.Shares.Dispose();
             _ctx.Handshakes.Dispose();
             _ctx.Sessions.DisposeAll();
             _ctx.Invites.Dispose();
@@ -798,6 +914,7 @@ public sealed class MeshNode : IDisposable
                     _ctx.Invites.Tick(now);
                     _ctx.Joins.Tick(now);
                     _ctx.Sessions.Tick(now);
+                    _ctx.Shares.Tick(now);
                     if (_ctx.ConfigDirty && now - _lastSave >= _ctx.Timings.SaveDebounceMs)
                     {
                         toSave = ConfigMapper.Capture(_ctx, _settings);

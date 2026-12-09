@@ -99,6 +99,14 @@ public sealed class NetworkConfig
     public bool Off { get; set; }
 
     private List<string> _policies = [];
+    private List<ShareConfig> _shares = [];
+
+    /// <summary>Devices this computer shares with the network.</summary>
+    public List<ShareConfig> Shares
+    {
+        get => _shares;
+        set => _shares = value ?? [];
+    }
     private List<string> _oldKeys = [];
     private List<string> _oldKeyMembers = [];
 
@@ -137,6 +145,35 @@ public sealed class NetworkConfig
             member.Normalize();
         }
     }
+}
+
+/// <summary>A shared device: members reach Device:DevicePort through this computer's address at Port.</summary>
+public sealed class ShareConfig
+{
+    private string _name = "";
+    private string _device = "";
+
+    public uint Id { get; set; }
+
+    public string Name
+    {
+        get => _name;
+        set => _name = value ?? "";
+    }
+
+    public string Device
+    {
+        get => _device;
+        set => _device = value ?? "";
+    }
+
+    public int DevicePort { get; set; }
+
+    public int Port { get; set; }
+
+    public bool Tcp { get; set; }
+
+    public bool Udp { get; set; }
 }
 
 public sealed class MemberConfig

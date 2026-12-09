@@ -93,6 +93,7 @@ internal sealed class ConnectionManager(MeshContext ctx)
         if (peer.WelcomePending is null)
         {
             ctx.Gossip.OnPeerConnected(peer);
+            ctx.Shares.SendTo(peer);
             if (peer.SessionOnOldKey)
             {
                 ctx.Policies.SendKey(peer);
