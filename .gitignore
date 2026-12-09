@@ -5,3 +5,7 @@ dist/
 *.user
 TestResults/
 artifacts/
+
+# Release signing key backups must never be committed.
+*.pem
+*.dpapi

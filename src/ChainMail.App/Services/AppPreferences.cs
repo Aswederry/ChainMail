@@ -13,6 +13,12 @@ internal sealed class AppPreferences
     /// <summary>Minimizing hides the window and leaves only the tray icon.</summary>
     public bool MinimizeToTray { get; set; } = true;
 
+    /// <summary>Look for new releases on GitHub at start and twice a day.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>The user said no to installing a copy that runs from a download.</summary>
+    public bool InstallOfferDismissed { get; set; }
+
     private static string FilePath => Path.Combine(AppPaths.Root, "app.json");
 
     public static AppPreferences Load()

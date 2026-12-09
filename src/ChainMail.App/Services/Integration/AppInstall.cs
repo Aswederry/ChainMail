@@ -1,5 +1,8 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using ChainMail.Core.Diagnostics;
+using ChainMail.Core.Protocol;
+using Microsoft.Win32;
 
 namespace ChainMail.App.Services.Integration;
 
@@ -11,6 +14,11 @@ namespace ChainMail.App.Services.Integration;
 /// </summary>
 internal static class AppInstall
 {
+    /// <summary>What Windows' Apps list runs to remove ChainMail.</summary>
+    public const string UninstallArgument = "--uninstall";
+
+    private const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ChainMail";
+
     public static string Directory { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "ChainMail");
 
@@ -36,6 +44,13 @@ internal static class AppInstall
         }
 
         string source = Environment.ProcessPath ?? throw new InvalidOperationException("Couldn't find ChainMail.exe.");
+        if (InstalledVersion is { } installed && installed > RunningVersion)
+        {
+            // Never replace a newer install with an older download.
+            Log.Info($"Kept the installed ChainMail {ProtocolInfo.Format(installed)}, which is newer than this copy.");
+            return;
+        }
+
         Win32Security.EnsureNoReparsePoints(Directory, rejectUnc: true);
         System.IO.Directory.CreateDirectory(Directory);
         Win32Security.EnsureNoReparsePoints(Directory, rejectUnc: true);
@@ -60,10 +75,74 @@ internal static class AppInstall
         Log.Info($"Installed ChainMail to {ExePath}.");
     }
 
-    /// <summary>Keeps the installed copy up to date when this exe is newer or different. Never throws.</summary>
+    /// <summary>The installed copy's version, or null if there's none.</summary>
+    public static Version? InstalledVersion =>
+        File.Exists(ExePath) && Version.TryParse(FileVersionInfo.GetVersionInfo(ExePath).FileVersion, out Version? version) ? version : null;
+
+    private static Version RunningVersion { get; } = typeof(AppInstall).Assembly.GetName().Version ?? new Version(0, 0, 0, 0);
+
+    /// <summary>Whether ChainMail is listed in Windows' Apps list (Settings > Apps > Installed apps).</summary>
+    public static bool IsRegistered
+    {
+        get
+        {
+            using RegistryKey? key = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64).OpenSubKey(UninstallKeyPath);
+            return key is not null;
+        }
+    }
+
+    /// <summary>
+    /// Full install: Program Files copy, Start menu shortcut and an entry in Windows' Apps list.
+    /// Afterwards <see cref="StartInstalledCopy"/> switches over to it.
+    /// </summary>
+    public static void Install()
+    {
+        EnsureCurrent();
+        StartMenuShortcut.Create();
+        Register();
+    }
+
+    /// <summary>Starts the Program Files copy; the caller then exits so it can take over.</summary>
+    public static void StartInstalledCopy(bool hidden)
+    {
+        var start = new ProcessStartInfo(ExePath) { UseShellExecute = false, WorkingDirectory = Directory };
+        start.ArgumentList.Add(Updates.UpdateService.UpdatedArgument); // waits for this copy to exit
+        if (hidden)
+        {
+            start.ArgumentList.Add(StartupTask.TrayArgument);
+        }
+
+        using Process? process = Process.Start(start) ?? throw new InvalidOperationException("Couldn't start the installed ChainMail.");
+    }
+
+    /// <summary>Writes (or refreshes) the Apps list entry.</summary>
+    public static void Register()
+    {
+        using RegistryKey key = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64).CreateSubKey(UninstallKeyPath, writable: true);
+        string version = InstalledVersion is { } installed ? ProtocolInfo.Format(installed) : ProtocolInfo.AppVersion;
+        string command = $"\"{ExePath}\" {UninstallArgument}";
+        key.SetValue("DisplayName", "ChainMail");
+        key.SetValue("DisplayVersion", version);
+        key.SetValue("Publisher", "Aswederry");
+        key.SetValue("DisplayIcon", $"\"{ExePath}\",0");
+        key.SetValue("InstallLocation", Directory);
+        key.SetValue("UninstallString", command);
+        key.SetValue("URLInfoAbout", "https://github.com/Aswederry/ChainMail");
+        key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+        key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+        if (File.Exists(ExePath))
+        {
+            key.SetValue("EstimatedSize", (int)Math.Min(int.MaxValue, new FileInfo(ExePath).Length / 1024), RegistryValueKind.DWord);
+        }
+    }
+
+    public static void Unregister() =>
+        RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64).DeleteSubKeyTree(UninstallKeyPath, throwOnMissingSubKey: false);
+
+    /// <summary>Keeps the installed copy and its Apps list entry up to date. Never throws.</summary>
     public static void RefreshInBackground()
     {
-        if (!CanInstall || IsRunningInstalledCopy || !File.Exists(ExePath))
+        if (!CanInstall || !File.Exists(ExePath))
         {
             return;
         }
@@ -72,7 +151,15 @@ internal static class AppInstall
         {
             try
             {
-                EnsureCurrent();
+                if (!IsRunningInstalledCopy)
+                {
+                    EnsureCurrent();
+                }
+
+                if (IsRegistered)
+                {
+                    Register(); // keeps the version shown in the Apps list current
+                }
             }
             catch (Exception ex)
             {
@@ -84,7 +171,7 @@ internal static class AppInstall
     /// <summary>Deletes the installed copy once neither the shortcut nor the sign-in task uses it.</summary>
     public static void RemoveIfUnused()
     {
-        if (!CanInstall || IsRunningInstalledCopy || StartMenuShortcut.Exists || StartupTask.IsRegistered())
+        if (!CanInstall || IsRunningInstalledCopy || IsRegistered || StartMenuShortcut.Exists || StartupTask.IsRegistered())
         {
             return;
         }

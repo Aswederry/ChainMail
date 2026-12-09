@@ -17,6 +17,7 @@ public partial class App : Application
     private MainWindowViewModel? _viewModel;
     private MainWindow? _window;
     private TrayIconController? _tray;
+    private UpdatesViewModel? _updates;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -37,15 +38,23 @@ public partial class App : Application
             }
 
             AppPreferences preferences = AppPreferences.Load();
-            _viewModel = new MainWindowViewModel(_host, preferences);
+            _updates = new UpdatesViewModel(
+                preferences,
+                exitForRestart: () => desktop.Shutdown(),
+                isWindowHidden: () => _window?.IsVisible != true);
+            _viewModel = new MainWindowViewModel(_host, preferences, _updates);
             _window = new MainWindow { DataContext = _viewModel };
             _window.Closed += (_, _) => desktop.Shutdown();
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
             try
             {
-                _tray = new TrayIconController(this, _viewModel, ShowWindow, () => desktop.Shutdown());
+                _tray = new TrayIconController(_viewModel, ShowWindow, () => desktop.Shutdown());
                 _window.CanHideToTray = true;
+                _updates.UpdateFound += version => _tray.ShowNotification(
+                    "ChainMail update available",
+                    $"Version {version} is ready to install. Click to open ChainMail and update.",
+                    ShowWindow);
             }
             catch (Exception ex)
             {
@@ -75,6 +84,7 @@ public partial class App : Application
             {
                 InstanceActivation.Stop();
                 _tray?.Dispose();
+                _updates.Dispose();
                 _viewModel.Dispose();
                 _host.Dispose();
             };

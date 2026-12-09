@@ -79,10 +79,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(HasNatWarning))]
     private string? _natWarning;
 
-    internal MainWindowViewModel(NodeHost host, AppPreferences preferences)
+    internal MainWindowViewModel(NodeHost host, AppPreferences preferences, UpdatesViewModel updates)
     {
         _host = host;
         Preferences = preferences;
+        Updates = updates;
 
         // Subscribe before reading recent entries so nothing logged during startup is missed.
         Log.EntryAdded += OnLogEntry;
@@ -101,6 +102,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     internal NodeHost Host => _host;
 
     internal AppPreferences Preferences { get; }
+
+    internal UpdatesViewModel Updates { get; }
 
     /// <summary>The running node. Commands that need it are disabled while ChainMail is off.</summary>
     internal MeshNode Node => _host.Node ?? throw new InvalidOperationException("ChainMail is off. Turn it on first.");

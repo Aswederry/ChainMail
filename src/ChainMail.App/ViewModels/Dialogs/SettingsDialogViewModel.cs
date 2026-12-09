@@ -40,6 +40,9 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
     private bool _startWithWindows;
 
     [ObservableProperty]
+    private bool _checkForUpdates;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StartMenuButtonText))]
     private bool _inStartMenu;
 
@@ -64,11 +67,16 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         _markPrivate = _original.MarkAdapterPrivate;
         NodeIdText = owner.Host.Id == default ? "Created the first time ChainMail is turned on" : owner.Host.Id.ToString();
         _minimizeToTray = owner.Preferences.MinimizeToTray;
+        _checkForUpdates = owner.Preferences.CheckForUpdates;
         _inStartMenu = StartMenuShortcut.Exists;
         _ = LoadStartupStateAsync();
     }
 
     public string NodeIdText { get; }
+
+    internal UpdatesViewModel Updates => Owner.Updates;
+
+    public string CurrentVersion => UpdatesViewModel.CurrentVersion;
 
     public string DataFolder => AppPaths.Root;
 
@@ -197,9 +205,10 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
             IsWorking = false;
         }
 
-        if (Owner.Preferences.MinimizeToTray != MinimizeToTray)
+        if (Owner.Preferences.MinimizeToTray != MinimizeToTray || Owner.Preferences.CheckForUpdates != CheckForUpdates)
         {
             Owner.Preferences.MinimizeToTray = MinimizeToTray;
+            Owner.Preferences.CheckForUpdates = CheckForUpdates;
             Owner.Preferences.Save();
         }
 

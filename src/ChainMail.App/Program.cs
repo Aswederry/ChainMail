@@ -27,6 +27,19 @@ internal static class Program
         try
         {
             instance = new Mutex(initiallyOwned: true, AppPaths.InstanceMutexName, out bool isFirst);
+            if (!isFirst && args.Contains(Services.Updates.UpdateService.UpdatedArgument))
+            {
+                // Started by an update: the previous copy is on its way out.
+                isFirst = WaitForPreviousCopy(instance);
+            }
+
+            if (!isFirst && args.Contains(Services.Integration.AppInstall.UninstallArgument))
+            {
+                instance.Dispose();
+                NativeDialogs.ShowInfo("ChainMail", "Quit ChainMail first (right-click its icon in the notification area, then Quit), then uninstall again.");
+                return 1;
+            }
+
             if (!isFirst)
             {
                 instance.Dispose();
@@ -59,6 +72,11 @@ internal static class Program
             }
 
             Log.FilePath = AppPaths.LogFile;
+            if (args.Contains(Services.Integration.AppInstall.UninstallArgument))
+            {
+                return Services.Integration.Uninstaller.Run();
+            }
+
             Log.Info($"ChainMail {typeof(Program).Assembly.GetName().Version} starting.");
 
             try
@@ -89,6 +107,18 @@ internal static class Program
                 NativeDialogs.ShowError("ChainMail", $"ChainMail stopped because of an error:\n\n{ex.Message}\n\nDetails are in {AppPaths.LogFile}");
                 return 4;
             }
+        }
+    }
+
+    private static bool WaitForPreviousCopy(Mutex instance)
+    {
+        try
+        {
+            return instance.WaitOne(TimeSpan.FromSeconds(30));
+        }
+        catch (AbandonedMutexException)
+        {
+            return true; // It exited without releasing; we own it now.
         }
     }
 

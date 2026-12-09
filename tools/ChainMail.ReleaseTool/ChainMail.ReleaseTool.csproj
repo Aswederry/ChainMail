@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>chainmail-release</AssemblyName>
+    <RootNamespace>ChainMail.ReleaseTool</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ChainMail.Core\ChainMail.Core.csproj" />
+  </ItemGroup>
+
+</Project>

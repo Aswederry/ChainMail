@@ -1,7 +1,11 @@
 # Builds the single self-contained ChainMail.exe (NativeAOT) into dist\.
 #   .\publish.ps1             release build; asks for administrator rights when started
 #   .\publish.ps1 -AsInvoker  dev build that starts without a UAC prompt (no virtual adapter)
-param([switch]$AsInvoker)
+#   .\publish.ps1 -Sign       release build plus release.json/.sig in dist\release, ready to attach
+#                             to a GitHub release (needs the release key; see tools\ChainMail.ReleaseTool)
+param([switch]$AsInvoker, [switch]$Sign)
+
+if ($Sign -and $AsInvoker) { throw 'Only release builds are signed.' }
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -33,3 +37,16 @@ Copy-Item (Join-Path $staging 'ChainMail.exe') $target -Force
 
 $size = [math]::Round((Get-Item $target).Length / 1MB, 1)
 Write-Host "Published $target ($size MB)"
+
+if ($Sign) {
+    $release = Join-Path $dist 'release'
+    if (Test-Path $release) { Remove-Item -Recurse -Force $release }
+    New-Item -ItemType Directory -Force $release | Out-Null
+    Copy-Item (Join-Path $staging 'ChainMail.exe') (Join-Path $release 'ChainMail.exe')
+    dotnet run --project (Join-Path $root 'tools\ChainMail.ReleaseTool') -c Release -- sign (Join-Path $release 'ChainMail.exe') $release
+    if ($LASTEXITCODE -ne 0) { throw "Signing failed with exit code $LASTEXITCODE." }
+    $version = (Get-Content (Join-Path $release 'release.json') -Raw | ConvertFrom-Json).version
+    Write-Host ""
+    Write-Host "Attach the three files in $release to a GitHub release tagged v$version, for example:"
+    Write-Host "  gh release create v$version `"$release\ChainMail.exe`" `"$release\release.json`" `"$release\release.json.sig`" --title `"ChainMail $version`""
+}

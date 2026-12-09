@@ -61,10 +61,27 @@
         <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding CanChangeIntegration}">
           <Run Text="Both install a copy of ChainMail in" />
           <Run Text="{Binding InstallFolder}" FontFamily="{StaticResource CmMonoFont}" />
-          <Run Text="where only administrators can change it, because it starts with administrator rights. The copy is removed when you turn both off." />
+          <Run Text="where only administrators can change it, because it starts with administrator rights." />
         </TextBlock>
         <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding CannotChangeIntegration}"
                    Text="Run ChainMail as administrator to change these." />
+
+        <TextBlock Text="UPDATES" Classes="section" Margin="0,8,0,0" />
+        <CheckBox IsChecked="{Binding CheckForUpdates}">
+          <TextBlock TextWrapping="Wrap" Text="Check GitHub for new versions" />
+        </CheckBox>
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Content="Check now" Command="{Binding Updates.CheckNowCommand}" />
+          <TextBlock VerticalAlignment="Center" Classes="muted small">
+            <Run Text="You have version" />
+            <Run Text="{Binding CurrentVersion}" />
+          </TextBlock>
+        </StackPanel>
+        <TextBlock Text="{Binding Updates.Status}" Classes="small" TextWrapping="Wrap"
+                   IsVisible="{Binding Updates.Status, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <Button Classes="accent" Content="Update and restart" Command="{Binding Updates.InstallUpdateCommand}" IsVisible="{Binding Updates.HasUpdate}" />
+        <TextBlock Classes="muted small" TextWrapping="Wrap"
+                   Text="Updates are only installed when they carry the ChainMail release signature and are newer than this version." />
 
         <StackPanel Spacing="2" Margin="0,8,0,0">
           <TextBlock Text="Node ID" Classes="label" />

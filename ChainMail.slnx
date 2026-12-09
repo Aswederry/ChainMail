@@ -4,6 +4,9 @@
     <Project Path="src/ChainMail.App/ChainMail.App.csproj" />
     <Project Path="src/ChainMail.Cli/ChainMail.Cli.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ChainMail.ReleaseTool/ChainMail.ReleaseTool.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ChainMail.Tests/ChainMail.Tests.csproj" />
   </Folder>
