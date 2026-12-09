@@ -10,8 +10,9 @@ public static class ProtocolInfo
     /// 1 = ChainMail 0.1 (sends no Hello).
     /// 2 = 0.2: Hello with versions.
     /// 3 = 0.4: network policies (owner, admins, removal) and network key changes.
+    /// 4 = 0.5: chat and shared devices.
     /// </summary>
-    public const ushort Version = 3;
+    public const ushort Version = 4;
 
     /// <summary>Oldest protocol this build still connects to. Raise it only for a breaking change.</summary>
     public const ushort MinCompatible = 1;

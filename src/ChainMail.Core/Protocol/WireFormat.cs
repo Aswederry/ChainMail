@@ -49,4 +49,7 @@ internal enum MessageKind : byte
     KeyRequest = 0x0F,
     KeyUpdate = 0x10,
     JoinMethod = 0x11,
+
+    /// <summary>A chat message to the network (protocol 4).</summary>
+    Chat = 0x12,
 }

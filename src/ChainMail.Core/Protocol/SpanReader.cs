@@ -134,6 +134,21 @@ internal ref struct SpanReader
         return _failed || charCount == 0 ? "" : new string(chars[..charCount]);
     }
 
+    /// <summary>Reads text written by <see cref="SpanWriter.LongText"/>.</summary>
+    public string LongText(int maxBytes)
+    {
+        int length = U16();
+        if (_failed || length > maxBytes)
+        {
+            _failed = true;
+            return "";
+        }
+
+        char[] chars = new char[length];
+        int count = Decode(Take(length), chars);
+        return _failed || count == 0 ? "" : new string(chars, 0, count);
+    }
+
     public int TextInto(scoped Span<char> destination, int maxBytes = 64)
     {
         int length = U8();
@@ -143,13 +158,13 @@ internal ref struct SpanReader
             return 0;
         }
 
-        if (length == 0)
-        {
-            return 0;
-        }
+        return length == 0 ? 0 : Decode(Take(length), destination);
+    }
 
-        ReadOnlySpan<byte> s = Take(length);
-        if (_failed)
+    /// <summary>Strict UTF-8, with control and direction-changing characters dropped.</summary>
+    private int Decode(ReadOnlySpan<byte> s, scoped Span<char> destination)
+    {
+        if (_failed || s.Length == 0)
         {
             return 0;
         }

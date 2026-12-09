@@ -68,6 +68,39 @@ internal ref struct SpanWriter
         Text(value.AsSpan(), maxBytes);
     }
 
+    /// <summary>Like <see cref="Text(ReadOnlySpan{char}, int)"/> with a two-byte length, for longer text such as chat.</summary>
+    public void LongText(scoped ReadOnlySpan<char> value, int maxBytes)
+    {
+        maxBytes = Math.Clamp(maxBytes, 0, ushort.MaxValue);
+        (int byteCount, int charCount) = Fit(value, maxBytes);
+        U16((ushort)byteCount);
+        Span<byte> destination = Take(byteCount);
+        if (byteCount > 0 && Encoding.UTF8.GetBytes(value[..charCount], destination) != byteCount)
+        {
+            throw new InvalidOperationException("Unexpected UTF-8 byte count.");
+        }
+    }
+
+    /// <summary>How much of the text fits in <paramref name="maxBytes"/> of UTF-8, cut between characters.</summary>
+    private static (int Bytes, int Chars) Fit(scoped ReadOnlySpan<char> value, int maxBytes)
+    {
+        int byteCount = 0;
+        int charCount = 0;
+        foreach (Rune rune in value.EnumerateRunes())
+        {
+            int runeBytes = rune.Utf8SequenceLength;
+            if (byteCount + runeBytes > maxBytes)
+            {
+                break;
+            }
+
+            byteCount += runeBytes;
+            charCount += rune.Utf16SequenceLength;
+        }
+
+        return (byteCount, charCount);
+    }
+
     /// <summary>Writes a length byte and UTF-8 text, truncated on a Unicode scalar boundary to fit <paramref name="maxBytes"/>.</summary>
     public void Text(scoped ReadOnlySpan<char> value, int maxBytes)
     {

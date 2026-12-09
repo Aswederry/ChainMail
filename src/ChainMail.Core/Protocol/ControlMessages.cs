@@ -211,6 +211,26 @@ internal static class ControlMessages
         return r.Ok && r.Remaining == 0 && value <= 1;
     }
 
+    /// <summary>The longest chat message, in UTF-8 bytes.</summary>
+    public const int MaxChatBytes = 1000;
+
+    public static int WriteChat(Span<byte> destination, string text)
+    {
+        var w = new SpanWriter(destination);
+        w.U8((byte)MessageKind.Chat);
+        w.U8(0); // flags, for later
+        w.LongText(text, MaxChatBytes);
+        return w.Position;
+    }
+
+    public static bool TryReadChat(ReadOnlySpan<byte> body, out string text)
+    {
+        var r = new SpanReader(body);
+        r.U8(); // flags: none defined yet
+        text = r.LongText(MaxChatBytes);
+        return r.Ok && r.Remaining == 0;
+    }
+
     public static int WriteKindOnly(Span<byte> destination, MessageKind kind)
     {
         if (destination.Length < 1)

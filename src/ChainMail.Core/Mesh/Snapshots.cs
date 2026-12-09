@@ -54,6 +54,12 @@ public sealed record NetworkSnapshot(
 /// <summary>Someone joined with an invite: who, at which address, and whether the reply code was needed.</summary>
 public sealed record InviteResult(NodeId Member, string Name, string Address, bool UsedReplyCode, bool HasName = false);
 
+/// <summary>A chat message from another member, as it arrived.</summary>
+public sealed record ChatMessage(NetworkId Network, NodeId From, string Name, string Text, DateTimeOffset At);
+
+/// <summary>What happened to a chat message: how many members it went to, and who can't receive chat.</summary>
+public sealed record ChatSendResult(int Sent, IReadOnlyList<(NodeId Id, string Name)> TooOld);
+
 public sealed record NodeSnapshot(
     NodeId Id,
     string DisplayName,

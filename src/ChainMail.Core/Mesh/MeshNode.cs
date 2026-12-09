@@ -68,6 +68,7 @@ public sealed class MeshNode : IDisposable
         _ctx.Connections = new ConnectionManager(_ctx);
         _ctx.Gossip = new GossipService(_ctx);
         _ctx.Policies = new PolicyService(_ctx);
+        _ctx.Chat = new ChatService(_ctx);
         _ctx.Paths = new PathService(_ctx);
         _ctx.Relay = new RelayService(_ctx);
         _ctx.Invites = new InviteService(_ctx);
@@ -182,6 +183,25 @@ public sealed class MeshNode : IDisposable
         _maintenance.Start();
         _ctx.Log.Info(Loc.F(CoreStrings.Node_Listening, Id.ToShortString(), LocalEndpoint.Port));
         StartNames();
+    }
+
+    /// <summary>
+    /// Chat messages from other members. Raised on a network thread, under the node's lock: hand the
+    /// message to another thread and return.
+    /// </summary>
+    public event Action<ChatMessage>? ChatReceived
+    {
+        add => _ctx.Chat.Received += value;
+        remove => _ctx.Chat.Received -= value;
+    }
+
+    /// <summary>Sends a chat message to every member connected now; there's no history for later.</summary>
+    public ChatSendResult SendChat(NetworkId networkId, string text)
+    {
+        lock (_ctx.Sync)
+        {
+            return _ctx.Chat.Send(ActiveNetwork(networkId), text);
+        }
     }
 
     /// <summary>The address of a .chainmail name, or null if no member has it.</summary>
