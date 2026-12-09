@@ -26,7 +26,8 @@ public sealed record MemberSnapshot(
     long BytesOut,
     string? AppVersion = null,
     VersionMatch VersionMatch = VersionMatch.Unknown,
-    MemberRole Role = MemberRole.Member);
+    MemberRole Role = MemberRole.Member,
+    string? DnsName = null);
 
 /// <param name="MyRole">This computer's role. In a network from before 0.4 without a policy, everyone is an admin.</param>
 /// <param name="Overlap">A local network of this PC that shares addresses with this network's range, if any.</param>
@@ -41,7 +42,8 @@ public sealed record NetworkSnapshot(
     Nat.LocalNetwork? Overlap = null,
     MemberRole MyRole = MemberRole.Admin,
     bool InvitesAdminsOnly = false,
-    bool HasOwner = false)
+    bool HasOwner = false,
+    string? MyDnsName = null)
 {
     public bool IsAdmin => MyRole != MemberRole.Member;
 

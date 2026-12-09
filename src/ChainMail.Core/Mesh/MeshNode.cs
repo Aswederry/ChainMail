@@ -33,6 +33,10 @@ public sealed class MeshNode : IDisposable
     private readonly AutoResetEvent _wake = new(false);
     private NodeSettings _settings;
     private Thread? _maintenance;
+    private readonly System.Net.IPEndPoint? _nameEndpoint;
+    private readonly bool _installNameRule;
+    private Names.NameServer? _names;
+    private bool _nameRuleInstalled;
     private volatile bool _stopping;
     private int _disposed;
     private long _lastSave;
@@ -42,6 +46,8 @@ public sealed class MeshNode : IDisposable
     private MeshNode(MeshNodeOptions options, AppConfig config, StaticIdentity identity, UdpTransport transport)
     {
         _store = options.Store;
+        _nameEndpoint = options.NameServerEndpoint;
+        _installNameRule = options.InstallNameRule;
         _settings = new NodeSettings(
             SanitizeName(config.DisplayName),
             config.UdpPort,
@@ -175,6 +181,75 @@ public sealed class MeshNode : IDisposable
         _maintenance = new Thread(MaintenanceLoop, maxStackSize: 256 * 1024) { IsBackground = true, Name = "ChainMail maintenance" };
         _maintenance.Start();
         _ctx.Log.Info(Loc.F(CoreStrings.Node_Listening, Id.ToShortString(), LocalEndpoint.Port));
+        StartNames();
+    }
+
+    /// <summary>The address of a .chainmail name, or null if no member has it.</summary>
+    public uint? ResolveName(string name)
+    {
+        lock (_ctx.Sync)
+        {
+            return BuildNameTable().TryResolve(name, out uint address) ? address : null;
+        }
+    }
+
+    /// <summary>The name server's address, when it's running.</summary>
+    public System.Net.IPEndPoint? NameServerEndpoint => _names?.Endpoint;
+
+    private void StartNames()
+    {
+        if (_nameEndpoint is not { } endpoint)
+        {
+            return;
+        }
+
+        try
+        {
+            _names = Names.NameServer.Start(endpoint, ResolveName, _ctx.Log);
+        }
+        catch (System.Net.Sockets.SocketException ex)
+        {
+            _ctx.Log.Warn(Loc.F(CoreStrings.Names_PortTaken, endpoint, ex.Message));
+            return;
+        }
+
+        if (_installNameRule)
+        {
+            try
+            {
+                Tunnel.Windows.NameRule.Install(Names.NameTable.Suffix, endpoint.Address.ToString());
+                _nameRuleInstalled = true;
+                _ctx.Log.Info(CoreStrings.Names_Ready);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+            {
+                _ctx.Log.Warn(Loc.F(CoreStrings.Names_RuleFailed, ex.Message));
+            }
+        }
+    }
+
+    /// <summary>Names of every member of every network that's on, this computer included. Under the lock.</summary>
+    private Names.NameTable BuildNameTable()
+    {
+        var entries = new List<Names.NameEntry>();
+        foreach (MeshNetwork network in _ctx.Networks.Values)
+        {
+            if (network.IsJoining || network.MyIp == 0)
+            {
+                continue;
+            }
+
+            entries.Add(new Names.NameEntry(network.Id, network.Name, Id, _ctx.DisplayName, network.MyIp));
+            foreach (Peer peer in network.PeerArray)
+            {
+                if (peer.Record.VirtualIp != 0 && !network.IsRemoved(peer.Id))
+                {
+                    entries.Add(new Names.NameEntry(network.Id, network.Name, peer.Id, peer.DisplayName, peer.Record.VirtualIp));
+                }
+            }
+        }
+
+        return Names.NameTable.Build(entries);
     }
 
     /// <summary>Creates a new network with this node as its first member.</summary>
@@ -478,6 +553,7 @@ public sealed class MeshNode : IDisposable
         {
             long now = MeshContext.Now;
             MeshTimings t = _ctx.Timings;
+            Names.NameTable names = BuildNameTable();
             int networkCount = _ctx.Networks.Count + _ctx.PausedNetworks.Count;
             IReadOnlyList<LocalNetwork> localNetworks = _ctx.Candidates.LocalNetworks;
             NetworkSnapshot[] networks = networkCount == 0 ? [] : new NetworkSnapshot[networkCount];
@@ -492,7 +568,7 @@ public sealed class MeshNode : IDisposable
                     members = peerArray.Length == 0 ? [] : new MemberSnapshot[peerArray.Length];
                     for (int i = 0; i < peerArray.Length; i++)
                     {
-                        members[i] = Describe(peerArray[i], now, t, isOn, n.RoleOf(peerArray[i].Id));
+                        members[i] = Describe(peerArray[i], now, t, isOn, n.RoleOf(peerArray[i].Id), names.NameOf(n.Id, peerArray[i].Id));
                     }
                 }
                 else
@@ -512,7 +588,7 @@ public sealed class MeshNode : IDisposable
                     {
                         if (peerArray[i].Record.Version > 0)
                         {
-                            members[mi++] = Describe(peerArray[i], now, t, isOn, n.RoleOf(peerArray[i].Id));
+                            members[mi++] = Describe(peerArray[i], now, t, isOn, n.RoleOf(peerArray[i].Id), null);
                         }
                     }
                 }
@@ -547,7 +623,8 @@ public sealed class MeshNode : IDisposable
                     overlap,
                     n.RoleOf(Id),
                     n.Policy?.InvitesAdminsOnly == true,
-                    n.Policy?.HasOwner == true);
+                    n.Policy?.HasOwner == true,
+                    names.NameOf(n.Id, Id));
             }
 
             if (networks.Length > 1)
@@ -593,6 +670,12 @@ public sealed class MeshNode : IDisposable
 
         _stopping = true;
         _wake.Set();
+        if (_nameRuleInstalled)
+        {
+            Tunnel.Windows.NameRule.Remove();
+        }
+
+        _names?.Dispose();
         bool maintenanceExited = _maintenance is null || _maintenance.Join(3000);
         SaveNow();
         _ctx.Candidates.Dispose();
@@ -634,7 +717,7 @@ public sealed class MeshNode : IDisposable
         return true;
     }
 
-    private static MemberSnapshot Describe(Peer peer, long now, MeshTimings t, bool networkOn, MemberRole role)
+    private static MemberSnapshot Describe(Peer peer, long now, MeshTimings t, bool networkOn, MemberRole role, string? dnsName)
     {
         bool alive = peer.IsAlive(now, t.SessionTimeoutMs);
         PeerStatus status;
@@ -673,7 +756,8 @@ public sealed class MeshNode : IDisposable
             peer.BytesOut,
             peer.AppVersion,
             ProtocolInfo.Compare(peer.ProtocolVersion, peer.ProtocolMinCompatible),
-            role);
+            role,
+            dnsName);
     }
 
     private void MaintenanceLoop()

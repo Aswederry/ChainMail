@@ -37,6 +37,18 @@ public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>>
 
     public bool HasRole => RoleText is not null;
 
+    /// <summary>The member's name under .chainmail, such as sam.chainmail.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDnsName), nameof(CopyNameText))]
+    private string? _dnsName;
+
+    public bool HasDnsName => DnsName is not null;
+
+    public string CopyNameText => Loc.F(Strings.Member_CopyName, DnsName ?? "");
+
+    [RelayCommand]
+    private Task CopyName() => copy(DnsName);
+
     /// <summary>Whether the menu shows any management item (and the line above them).</summary>
     public bool CanManage => CanMakeAdmin || CanDropAdmin || CanRemove;
 
@@ -123,6 +135,7 @@ public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>>
     {
         Name = member.Name;
         VirtualIp = member.VirtualIp;
+        DnsName = member.DnsName;
         PublicEndpoint = member.PublicEndpoint;
         PathText = member.PublicEndpoint is not null ? Strings.Member_PathDirect : member.PathDescription;
         (string status, StatusBrush) = member.Status switch

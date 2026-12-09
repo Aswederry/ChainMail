@@ -863,4 +863,12 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
     <value>{0} joined “{1}”</value>
     <comment>{0} is a person's name, {1} a network name.</comment>
   </data>
+  <data name="Member_CopyName" xml:space="preserve">
+    <value>Copy name ({0})</value>
+    <comment>{0} is a name such as sam.chainmail.</comment>
+  </data>
+  <data name="Main_Name" xml:space="preserve">
+    <value>Name</value>
+    <comment>Label before this computer's name in the network, such as alex.chainmail.</comment>
+  </data>
 </root>

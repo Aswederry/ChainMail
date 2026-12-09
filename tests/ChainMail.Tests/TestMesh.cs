@@ -32,7 +32,7 @@ internal sealed class TestNode : IDisposable
         HelloTimeoutMs = 2500,
     };
 
-    public TestNode(string name, IConfigStore? store = null)
+    public TestNode(string name, IConfigStore? store = null, IPEndPoint? nameServer = null)
     {
         Name = name;
         Store = store ?? new MemoryConfigStore(new AppConfig { DisplayName = name });
@@ -44,6 +44,7 @@ internal sealed class TestNode : IDisposable
             CandidateOverride = local => [new IPv4Endpoint(0x7F000001, local.Port)],
             Timings = FastTimings,
             Log = new NodeLog($"[{name}] "),
+            NameServerEndpoint = nameServer,
         });
         Node.DataPlane.InboundObserver = packet => Received.Add(packet);
         Node.Start();

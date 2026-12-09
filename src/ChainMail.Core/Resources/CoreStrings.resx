@@ -407,4 +407,20 @@
     <value>{0}: the network key was changed.</value>
     <comment>{0} is a network name.</comment>
   </data>
+  <data name="Names_PortTaken" xml:space="preserve">
+    <value>Names ending in .chainmail are unavailable: {0} is in use by another program ({1}).</value>
+    <comment>{0} is an address and port, {1} a system error message.</comment>
+  </data>
+  <data name="Names_Ready" xml:space="preserve">
+    <value>Members can be reached by name, such as alex.chainmail.</value>
+    <comment>Keep “alex.chainmail” as an example name; it may be replaced by a common name in the target language, in lowercase and without accents.</comment>
+  </data>
+  <data name="Names_RuleFailed" xml:space="preserve">
+    <value>Names ending in .chainmail are unavailable: Windows did not accept the name rule ({0}).</value>
+    <comment>{0} is a system error message.</comment>
+  </data>
+  <data name="Names_QueryFailed" xml:space="preserve">
+    <value>A name lookup failed: {0}</value>
+    <comment>{0} is an error message.</comment>
+  </data>
 </root>

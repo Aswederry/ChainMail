@@ -2,6 +2,7 @@ using ChainMail.App.Resources;
 using ChainMail.Core.Config;
 using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Mesh;
+using ChainMail.Core.Names;
 using ChainMail.Core.Model;
 using ChainMail.Core.Tunnel;
 using ChainMail.Core.Tunnel.Windows;
@@ -69,7 +70,13 @@ internal sealed class NodeHost : IDisposable
             MeshNode? node = null;
             try
             {
-                node = MeshNode.Create(new MeshNodeOptions { Store = new CachingConfigStore(_store, config), Tunnel = tunnel });
+                node = MeshNode.Create(new MeshNodeOptions
+                {
+                    Store = new CachingConfigStore(_store, config),
+                    Tunnel = tunnel,
+                    NameServerEndpoint = tunnel is null ? null : NameServer.DefaultEndpoint,
+                    InstallNameRule = tunnel is not null,
+                });
                 tunnel = null; // owned by node now
                 node.Start();
             }

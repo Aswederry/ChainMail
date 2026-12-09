@@ -59,6 +59,12 @@ public sealed class MeshNodeOptions
 
     public MeshTimings Timings { get; init; } = new();
 
+    /// <summary>Where to answer .chainmail names (see <see cref="Names.NameServer.DefaultEndpoint"/>); null for none.</summary>
+    public System.Net.IPEndPoint? NameServerEndpoint { get; init; }
+
+    /// <summary>Whether to tell Windows to send .chainmail lookups to the name server (needs administrator rights).</summary>
+    public bool InstallNameRule { get; init; }
+
     public NodeLog Log { get; init; } = NodeLog.Default;
 }
 

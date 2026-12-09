@@ -24,6 +24,13 @@ public sealed partial class NetworkViewModel(
     [ObservableProperty]
     private bool _isAdmin;
 
+    /// <summary>This computer's name under .chainmail, if names are available.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMyDnsName))]
+    private string? _myDnsName;
+
+    public bool HasMyDnsName => MyDnsName is not null;
+
     [ObservableProperty]
     private bool _canInvite = true;
 
@@ -105,6 +112,7 @@ public sealed partial class NetworkViewModel(
         Subnet = snapshot.Subnet;
         IsJoining = snapshot.IsJoining;
         IsAdmin = snapshot.IsAdmin;
+        MyDnsName = snapshot.MyDnsName;
         CanInvite = snapshot.CanInvite;
         MyRoleText = snapshot.MyRole switch
         {

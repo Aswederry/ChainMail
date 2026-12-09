@@ -159,6 +159,9 @@
                   <TextBlock Text="{x:Static r:Strings.Main_Address}" Classes="muted" VerticalAlignment="Center" />
                   <SelectableTextBlock Text="{Binding SelectedNetwork.MyIp, FallbackValue=''}" FontFamily="{StaticResource CmMonoFont}"
                                        FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <TextBlock Text="{x:Static r:Strings.Main_Name}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding SelectedNetwork.HasMyDnsName, FallbackValue=False}" />
+                  <SelectableTextBlock Text="{Binding SelectedNetwork.MyDnsName, FallbackValue=''}" FontFamily="{StaticResource CmMonoFont}" VerticalAlignment="Center"
+                                       IsVisible="{Binding SelectedNetwork.HasMyDnsName, FallbackValue=False}" />
                   <TextBlock Text="{x:Static r:Strings.Main_Range}" Classes="muted" VerticalAlignment="Center" />
                   <TextBlock Text="{Binding SelectedNetwork.Subnet, FallbackValue=''}" Classes="muted" VerticalAlignment="Center" />
                   <TextBlock Text="{x:Static r:Strings.Main_Role}" Classes="muted" VerticalAlignment="Center" Margin="8,0,0,0" />
@@ -201,6 +204,7 @@
                         <Border.ContextMenu>
                           <ContextMenu>
                             <MenuItem Header="{x:Static r:Strings.Member_CopyAddress}" Command="{Binding CopyIpCommand}" />
+                            <MenuItem Header="{Binding CopyNameText}" Command="{Binding CopyNameCommand}" IsVisible="{Binding HasDnsName}" />
                             <MenuItem Header="{x:Static r:Strings.Member_Ping}" Command="{Binding PingCommand}" />
                             <MenuItem Header="{x:Static r:Strings.Member_Browse}" Command="{Binding BrowseCommand}" />
                             <Separator IsVisible="{Binding CanManage}" />
@@ -219,7 +223,7 @@
                             </StackPanel>
                             <TextBlock Text="{Binding StatusText}" Classes="muted small" />
                           </StackPanel>
-                          <SelectableTextBlock Grid.Column="2" Text="{Binding VirtualIp}" FontFamily="{StaticResource CmMonoFont}" VerticalAlignment="Center" />
+                          <SelectableTextBlock Grid.Column="2" Text="{Binding VirtualIp}" FontFamily="{StaticResource CmMonoFont}" VerticalAlignment="Center" ToolTip.Tip="{Binding DnsName}" />
                           <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="1">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                               <TextBlock Text="{Binding PathText}" Classes="muted small" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />

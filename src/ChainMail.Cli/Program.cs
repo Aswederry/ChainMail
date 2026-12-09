@@ -95,6 +95,8 @@ internal static partial class Program
                     Store = new FileConfigStore(Path.Combine(options.DataDirectory, "config.json")),
                     Tunnel = tunnel,
                     UdpPortOverride = options.Port,
+                    NameServerEndpoint = tunnel is null ? null : ChainMail.Core.Names.NameServer.DefaultEndpoint,
+                    InstallNameRule = tunnel is not null,
                 });
                 tunnel = null; // owned by node now
             }
