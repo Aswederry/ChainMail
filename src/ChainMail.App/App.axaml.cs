@@ -19,6 +19,7 @@ public partial class App : Application
     private TrayIconController? _tray;
     private UpdatesViewModel? _updates;
     private PingFirewallRule? _pingRule;
+    private MemberPresenceWatcher? _presence;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -73,6 +74,14 @@ public partial class App : Application
                     "ChainMail update available",
                     $"Version {version} is ready to install. Click to open ChainMail and update.",
                     ShowWindow);
+                _presence = new MemberPresenceWatcher(_host);
+                _presence.Changed += (title, text) => Dispatcher.UIThread.Post(() =>
+                {
+                    if (preferences.NotifyMemberChanges)
+                    {
+                        tray.ShowNotification(title, text, ShowWindow);
+                    }
+                });
             }
             catch (Exception ex)
             {
@@ -104,6 +113,7 @@ public partial class App : Application
             {
                 InstanceActivation.Stop();
                 _pingRule?.Dispose();
+                _presence?.Dispose();
                 _tray?.Dispose();
                 _updates.Dispose();
                 _viewModel.Dispose();

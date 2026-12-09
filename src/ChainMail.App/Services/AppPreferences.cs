@@ -13,6 +13,9 @@ internal sealed class AppPreferences
     /// <summary>Minimizing hides the window and leaves only the tray icon.</summary>
     public bool MinimizeToTray { get; set; } = true;
 
+    /// <summary>Windows notifications when members come online or go offline.</summary>
+    public bool NotifyMemberChanges { get; set; } = true;
+
     /// <summary>Look for new releases on GitHub at start and twice a day.</summary>
     public bool CheckForUpdates { get; set; } = true;
 

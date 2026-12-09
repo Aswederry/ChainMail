@@ -48,6 +48,10 @@
           <TextBlock TextWrapping="Wrap" Text="Minimize to the notification area (system tray)" />
         </CheckBox>
 
+        <CheckBox IsChecked="{Binding NotifyMemberChanges}">
+          <TextBlock TextWrapping="Wrap" Text="Notify when members come online or go offline" />
+        </CheckBox>
+
         <CheckBox IsChecked="{Binding StartWithWindows}" IsEnabled="{Binding CanChangeIntegration}">
           <TextBlock TextWrapping="Wrap" Text="Start ChainMail when I sign in to Windows" />
         </CheckBox>
