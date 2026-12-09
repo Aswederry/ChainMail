@@ -20,16 +20,26 @@ internal static unsafe partial class StartMenuShortcut
     private static readonly Guid IidIShellLinkW = new("000214F9-0000-0000-C000-000000000046");
     private static readonly Guid IidIPersistFile = new("0000010B-0000-0000-C000-000000000046");
 
+    /// <summary>
+    /// In the all-users Start menu, which only administrators can change: ChainMail runs elevated, and
+    /// a shortcut in the user's own Start menu could be swapped or redirected by any program of theirs.
+    /// </summary>
     public static string ShortcutPath { get; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "ChainMail.lnk");
+
+    /// <summary>Where versions before 0.5 put the shortcut.</summary>
+    private static string LegacyShortcutPath { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "ChainMail.lnk");
 
-    public static bool Exists => File.Exists(ShortcutPath);
+    public static bool Exists => File.Exists(ShortcutPath) || File.Exists(LegacyShortcutPath);
 
     /// <summary>Installs ChainMail into Program Files and points a Start menu shortcut at it.</summary>
     public static void Create()
     {
         AppInstall.EnsureCurrent();
+        Win32Security.EnsureNoReparsePoints(Path.GetDirectoryName(ShortcutPath)!, rejectUnc: true);
         Directory.CreateDirectory(Path.GetDirectoryName(ShortcutPath)!);
+        RemoveLegacy();
 
         int init = CoInitializeEx(null, CoInitMultithreaded);
         bool uninitialize = init >= 0;
@@ -73,12 +83,31 @@ internal static unsafe partial class StartMenuShortcut
 
     public static void Remove()
     {
+        Win32Security.EnsureNoReparsePoints(Path.GetDirectoryName(ShortcutPath)!, rejectUnc: true);
         if (File.Exists(ShortcutPath))
         {
             File.Delete(ShortcutPath);
         }
 
+        RemoveLegacy();
         AppInstall.RemoveIfUnused();
+    }
+
+    /// <summary>Deletes a shortcut an earlier version left in the user's own Start menu, unless its folder is redirected.</summary>
+    private static void RemoveLegacy()
+    {
+        try
+        {
+            Win32Security.EnsureNoReparsePoints(Path.GetDirectoryName(LegacyShortcutPath)!, rejectUnc: true);
+            if (File.Exists(LegacyShortcutPath) && !File.GetAttributes(LegacyShortcutPath).HasFlag(FileAttributes.ReparsePoint))
+            {
+                File.Delete(LegacyShortcutPath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // left as it is
+        }
     }
 
     private static int CallString(void* obj, int slot, string value)

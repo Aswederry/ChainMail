@@ -27,13 +27,7 @@ internal static partial class Uninstaller
 
         var problems = new List<string>();
         Try(problems, Strings.Uninstall_PartTask, StartupTask.Unregister);
-        Try(problems, Strings.Uninstall_PartShortcut, () =>
-        {
-            if (File.Exists(StartMenuShortcut.ShortcutPath))
-            {
-                File.Delete(StartMenuShortcut.ShortcutPath);
-            }
-        });
+        Try(problems, Strings.Uninstall_PartShortcut, StartMenuShortcut.Remove);
         Try(problems, Strings.Uninstall_PartFirewall, PingFirewallRule.Remove);
         Try(problems, Strings.Uninstall_PartFirewall, SharingFirewallRule.Remove);
         Try(problems, Strings.Uninstall_PartFirewall, ChainMail.Core.Tunnel.Windows.NameRule.Remove);
