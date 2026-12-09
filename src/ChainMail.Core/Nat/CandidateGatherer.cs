@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Net;
 using ChainMail.Core.Transport;
@@ -27,6 +28,7 @@ internal sealed class CandidateGatherer : IDisposable
     private readonly Lock _gate = new();
     private readonly CancellationTokenSource _shutdownCts = new();
     private IPv4Endpoint[] _lan = [];
+    private LocalNetwork[] _localNetworks = [];
     private bool _lanLoaded;
     private long _lanAt;
     private Task<int>? _activeStunTask;
@@ -64,6 +66,7 @@ internal sealed class CandidateGatherer : IDisposable
 
         ushort port = _transport.LocalEndpoint.Port;
         List<uint> addresses = LocalAddresses.GetLanAddresses(_excludeLan, Tunnel.WintunNames.AdapterName);
+        List<LocalNetwork> networks = LocalAddresses.GetLanNetworks(_excludeLan, Tunnel.WintunNames.AdapterName);
         int count = Math.Min(addresses.Count, MaxLanCandidates);
         Span<IPv4Endpoint> next = stackalloc IPv4Endpoint[count];
         for (int i = 0; i < count; i++)
@@ -78,10 +81,18 @@ internal sealed class CandidateGatherer : IDisposable
                 _lan = count == 0 ? [] : next.ToArray();
             }
 
+            if (!_localNetworks.AsSpan().SequenceEqual(CollectionsMarshal.AsSpan(networks)))
+            {
+                _localNetworks = networks.ToArray();
+            }
+
             _lanAt = now;
             _lanLoaded = true;
         }
     }
+
+    /// <summary>Every local network, as of the last refresh (at most 30 seconds old). Never blocks.</summary>
+    public IReadOnlyList<LocalNetwork> LocalNetworks => Volatile.Read(ref _localNetworks);
 
     /// <summary>Current candidates from cached data only (never blocks on the network).</summary>
     public IPv4Endpoint[] GetCurrent()

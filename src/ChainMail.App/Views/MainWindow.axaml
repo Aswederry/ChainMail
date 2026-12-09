@@ -175,6 +175,9 @@
 
             <TextBlock DockPanel.Dock="Top" Classes="muted" TextWrapping="Wrap" Margin="0,0,0,14"
                        IsVisible="{Binding !SelectedNetwork.IsOn, FallbackValue=False}" Text="{x:Static r:Strings.Main_NetworkOffNotice}" />
+            <Border DockPanel.Dock="Top" Classes="warning" Margin="0,0,0,14" IsVisible="{Binding SelectedNetwork.HasOverlap, FallbackValue=False}">
+              <TextBlock Text="{Binding SelectedNetwork.OverlapWarning, FallbackValue=''}" TextWrapping="Wrap" />
+            </Border>
             <TextBlock DockPanel.Dock="Top" Text="{x:Static r:Strings.Main_MembersHeading}" Classes="section" Margin="0,0,0,10" />
             <Panel>
               <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !SelectedNetwork.HasMembers, FallbackValue=False}"

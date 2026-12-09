@@ -35,6 +35,51 @@ public static class LocalAddresses
     {
         var preferred = new List<uint>();
         var others = new List<uint>();
+        Walk(exclude, ownAdapterName, includeVirtualAdapters, (address, _, _, hasGateway) =>
+        {
+            List<uint> target = hasGateway ? preferred : others;
+            if (!target.Contains(address))
+            {
+                target.Add(address);
+            }
+        });
+
+        for (int i = 0; i < others.Count; i++)
+        {
+            uint address = others[i];
+            if (!preferred.Contains(address))
+            {
+                preferred.Add(address);
+            }
+        }
+
+        return preferred;
+    }
+
+    /// <summary>
+    /// Every IPv4 network this PC is on, virtual adapters (Hyper-V, WSL, other VPNs) included, except
+    /// ChainMail's own adapter and anything <paramref name="exclude"/> rejects. Used to keep ChainMail's
+    /// address ranges clear of them.
+    /// </summary>
+    public static List<LocalNetwork> GetLanNetworks(Func<uint, bool> exclude, string ownAdapterName)
+    {
+        var networks = new List<LocalNetwork>();
+        Walk(exclude, ownAdapterName, includeVirtualAdapters: true, (address, prefix, adapter, _) =>
+        {
+            if (prefix is >= 8 and <= 32) // shorter ones would be misconfigured
+            {
+                var network = new LocalNetwork(address, prefix, adapter);
+                if (!networks.Contains(network))
+                {
+                    networks.Add(network);
+                }
+            }
+        });
+        return networks;
+    }
+
+    private static void Walk(Func<uint, bool> exclude, string ownAdapterName, bool includeVirtualAdapters, Action<uint, int, string, bool> found)
+    {
         NetworkInterface[] interfaces;
         try
         {
@@ -42,7 +87,7 @@ public static class LocalAddresses
         }
         catch (NetworkInformationException)
         {
-            return preferred;
+            return;
         }
 
         foreach (NetworkInterface nic in interfaces)
@@ -119,24 +164,19 @@ public static class LocalAddresses
                     continue;
                 }
 
-                List<uint> target = hasGateway ? preferred : others;
-                if (!target.Contains(address))
+                int prefix;
+                try
                 {
-                    target.Add(address);
+                    prefix = unicast.PrefixLength;
                 }
+                catch (Exception ex) when (ex is PlatformNotSupportedException or NetworkInformationException)
+                {
+                    prefix = 0;
+                }
+
+                found(address, prefix, nic.Name, hasGateway);
             }
         }
-
-        for (int i = 0; i < others.Count; i++)
-        {
-            uint address = others[i];
-            if (!preferred.Contains(address))
-            {
-                preferred.Add(address);
-            }
-        }
-
-        return preferred;
     }
 
     private static bool IsVirtualAdapter(NetworkInterface nic)
@@ -152,4 +192,27 @@ public static class LocalAddresses
 
         return false;
     }
+}
+
+/// <summary>An IPv4 network this PC is on: its own address there, the prefix length and the adapter.</summary>
+public readonly record struct LocalNetwork(uint Address, int PrefixLength, string Adapter)
+{
+    public uint Base => Address & Mask(PrefixLength);
+
+    /// <summary>Whether it shares any address with <paramref name="subnetBase"/>/<paramref name="prefixLength"/>.</summary>
+    public bool Overlaps(uint subnetBase, int prefixLength)
+    {
+        uint mask = Mask(Math.Min(PrefixLength, prefixLength));
+        return (Address & mask) == (subnetBase & mask);
+    }
+
+    /// <summary>
+    /// Whether it lies within the range (or is the same). Its more specific route then takes traffic
+    /// meant for that part of the range, so ChainMail members there couldn't be reached.
+    /// </summary>
+    public bool IsInside(uint subnetBase, int prefixLength) => PrefixLength >= prefixLength && Overlaps(subnetBase, prefixLength);
+
+    public override string ToString() => $"{IPv4.Format(Base)}/{PrefixLength}";
+
+    private static uint Mask(int prefix) => prefix <= 0 ? 0 : prefix >= 32 ? uint.MaxValue : uint.MaxValue << (32 - prefix);
 }

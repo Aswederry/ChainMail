@@ -8,13 +8,19 @@ namespace ChainMail.Core.Mesh;
 /// <summary>Picks virtual subnets and member addresses.</summary>
 internal static class AddressAllocator
 {
-    /// <summary>A random 10.x.0.0/16 that doesn't collide with our other networks or any local address.</summary>
-    public static uint PickSubnet(IReadOnlyCollection<uint> usedSubnets, IReadOnlyCollection<uint> localAddresses)
+    /// <summary>
+    /// A random 10.x.0.0/16 that isn't used by our other networks and doesn't overlap a local network.
+    /// When a wide local network (a company's 10.0.0.0/8, say) covers every choice, one that overlaps
+    /// only such a network is accepted: its own /16 route still takes precedence.
+    /// </summary>
+    public static uint PickSubnet(IReadOnlyCollection<uint> usedSubnets, IReadOnlyList<Nat.LocalNetwork> localNetworks)
     {
-        for (int attempt = 0; attempt < 500; attempt++)
+        for (int attempt = 0; attempt < 1000; attempt++)
         {
             uint subnet = (10u << 24) | ((uint)RandomNumberGenerator.GetInt32(64, 255) << 16);
-            if (!usedSubnets.Contains(subnet) && !localAddresses.Any(a => (a & 0xFFFF0000) == subnet))
+            bool strict = attempt < 500;
+            if (!usedSubnets.Contains(subnet) &&
+                !localNetworks.Any(l => strict ? l.Overlaps(subnet, 16) : l.IsInside(subnet, 16)))
             {
                 return subnet;
             }

@@ -2,6 +2,7 @@ using ChainMail.App.Resources;
 using System.Collections.ObjectModel;
 using ChainMail.Core.Mesh;
 using ChainMail.Core.Model;
+using ChainMail.Core.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace ChainMail.App.ViewModels;
@@ -25,6 +26,11 @@ public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bo
     [ObservableProperty]
     private bool _isJoining;
 
+    /// <summary>Set when a local network of this PC shares addresses with this network's range.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOverlap))]
+    private string? _overlapWarning;
+
     private bool _hasSummary;
     private bool _lastIsJoining;
     private bool _lastIsOn;
@@ -38,6 +44,8 @@ public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bo
     public ObservableCollection<MemberViewModel> Members { get; } = [];
 
     public bool HasMembers => Members.Count > 0;
+
+    public bool HasOverlap => OverlapWarning is not null;
 
     /// <summary>The network's own on/off switch. Setting it switches the network; snapshots only report.</summary>
     public bool IsOn
@@ -54,12 +62,20 @@ public sealed partial class NetworkViewModel(NetworkId id, Func<string?, Task<bo
         }
     }
 
+    private static uint SubnetBaseOf(string subnet) =>
+        IPv4.TryParse(subnet.AsSpan(0, Math.Max(0, subnet.IndexOf('/'))), out uint address) ? address : 0;
+
     public void Update(NetworkSnapshot snapshot)
     {
         Name = snapshot.Name;
         MyIp = snapshot.MyIp;
         Subnet = snapshot.Subnet;
         IsJoining = snapshot.IsJoining;
+        OverlapWarning = snapshot.Overlap is not { } local
+            ? null
+            : local.IsInside(SubnetBaseOf(snapshot.Subnet), 16)
+                ? Loc.F(Strings.Network_LocalInside, local, local.Adapter)
+                : Loc.F(Strings.Network_InsideLocal, local, local.Adapter, snapshot.Subnet);
         if (_isOn != snapshot.IsOn)
         {
             _isOn = snapshot.IsOn;

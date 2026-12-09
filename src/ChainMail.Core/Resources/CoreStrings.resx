@@ -34,7 +34,8 @@
     <value>This network uses the same address range as another network this computer belongs to.</value>
   </data>
   <data name="Join_RangeConflict" xml:space="preserve">
-    <value>The address range of this network overlaps a local network on this computer.</value>
+    <value>The address range of this network overlaps the local network {0} on the adapter “{1}”, so some members could not be reached.</value>
+    <comment>{0} is an address range such as 10.0.0.0/8, {1} a network adapter name.</comment>
   </data>
   <data name="Join_Done" xml:space="preserve">
     <value>Joined “{0}” with the address {1}.</value>
@@ -353,5 +354,9 @@
   </data>
   <data name="Path_Offline" xml:space="preserve">
     <value>Offline</value>
+  </data>
+  <data name="Join_RangeOverlapsWide" xml:space="preserve">
+    <value>The address range of this network ({0}) lies within the local network {1} on the adapter “{2}”. Devices of that local network within {0} cannot be reached while the network is on.</value>
+    <comment>{0} and {1} are address ranges such as 10.0.0.0/8, {2} a network adapter name.</comment>
   </data>
 </root>

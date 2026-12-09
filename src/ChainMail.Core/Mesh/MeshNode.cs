@@ -185,7 +185,7 @@ public sealed class MeshNode : IDisposable
             throw new ArgumentException(CoreStrings.Node_NameRequired, nameof(name));
         }
 
-        List<uint> localAddresses = LocalAddresses.GetLanAddresses(_ => false, Tunnel.WintunNames.AdapterName, includeVirtualAdapters: true);
+        List<LocalNetwork> localNetworks = LocalAddresses.GetLanNetworks(_ctx.IsVirtualAddress, Tunnel.WintunNames.AdapterName);
         lock (_ctx.Sync)
         {
             var network = new MeshNetwork(NetworkId.NewRandom(), name[..Math.Min(name.Length, 64)]);
@@ -199,7 +199,7 @@ public sealed class MeshNode : IDisposable
                 CryptographicOperations.ZeroMemory(psk);
             }
 
-            network.SubnetBase = AddressAllocator.PickSubnet(_ctx.AllSubnets.ToList(), localAddresses);
+            network.SubnetBase = AddressAllocator.PickSubnet(_ctx.AllSubnets.ToList(), localNetworks);
             network.MyIp = AddressAllocator.AllocateHost(network, Id);
             network.Self = new MemberRecord
             {
@@ -370,6 +370,7 @@ public sealed class MeshNode : IDisposable
             long now = MeshContext.Now;
             MeshTimings t = _ctx.Timings;
             int networkCount = _ctx.Networks.Count + _ctx.PausedNetworks.Count;
+            IReadOnlyList<LocalNetwork> localNetworks = _ctx.Candidates.LocalNetworks;
             NetworkSnapshot[] networks = networkCount == 0 ? [] : new NetworkSnapshot[networkCount];
             int ni = 0;
             foreach (MeshNetwork n in _ctx.PausedNetworks.Count == 0 ? _ctx.Networks.Values : _ctx.Networks.Values.Concat(_ctx.PausedNetworks.Values))
@@ -413,6 +414,19 @@ public sealed class MeshNode : IDisposable
                     Array.Sort(members, CompareMembers);
                 }
 
+                LocalNetwork? overlap = null;
+                if (isOn && !n.IsJoining)
+                {
+                    foreach (LocalNetwork local in localNetworks)
+                    {
+                        if (local.Overlaps(n.SubnetBase, 16))
+                        {
+                            overlap = local;
+                            break;
+                        }
+                    }
+                }
+
                 networks[ni++] = new NetworkSnapshot(
                     n.Id,
                     n.Name,
@@ -420,7 +434,8 @@ public sealed class MeshNode : IDisposable
                     n.SubnetText,
                     n.IsJoining,
                     members,
-                    isOn);
+                    isOn,
+                    overlap);
             }
 
             if (networks.Length > 1)

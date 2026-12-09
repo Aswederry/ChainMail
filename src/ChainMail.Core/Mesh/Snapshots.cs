@@ -27,6 +27,7 @@ public sealed record MemberSnapshot(
     string? AppVersion = null,
     VersionMatch VersionMatch = VersionMatch.Unknown);
 
+/// <param name="Overlap">A local network of this PC that shares addresses with this network's range, if any.</param>
 public sealed record NetworkSnapshot(
     NetworkId Id,
     string Name,
@@ -34,7 +35,8 @@ public sealed record NetworkSnapshot(
     string Subnet,
     bool IsJoining,
     IReadOnlyList<MemberSnapshot> Members,
-    bool IsOn = true);
+    bool IsOn = true,
+    Nat.LocalNetwork? Overlap = null);
 
 public sealed record NodeSnapshot(
     NodeId Id,

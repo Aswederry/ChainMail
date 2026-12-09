@@ -41,7 +41,7 @@ internal sealed class JoinAttempt
     public required InviteCode Invite { get; init; }
     public required MeshNetwork Network { get; init; }
     public required Peer Inviter { get; init; }
-    public required HashSet<uint> LocalSubnets { get; init; }
+    public required IReadOnlyList<LocalNetwork> LocalNetworks { get; init; }
     public required long Deadline { get; init; }
     public TaskCompletionSource<NetworkId> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public long NextAttempt { get; set; }
@@ -91,10 +91,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
         }
 
         IPv4Endpoint[] candidates = await ctx.Candidates.GatherForInviteAsync(cancellationToken).ConfigureAwait(false);
-        HashSet<uint> localSubnets = LocalAddresses
-            .GetLanAddresses(ctx.IsVirtualAddress, Tunnel.WintunNames.AdapterName, includeVirtualAdapters: true)
-            .Select(static a => a & 0xFFFF0000)
-            .ToHashSet();
+        List<LocalNetwork> localNetworks = LocalAddresses.GetLanNetworks(ctx.IsVirtualAddress, Tunnel.WintunNames.AdapterName);
 
         JoinAttempt attempt;
         string reply;
@@ -126,7 +123,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
                     Fail(other, CoreStrings.Join_Replaced);
                 }
 
-                attempt = StartAttempt(invite, localSubnets);
+                attempt = StartAttempt(invite, localNetworks);
             }
 
             reply = new ReplyCode
@@ -271,10 +268,24 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
                 return;
             }
 
-            if (attempt.LocalSubnets.Contains(welcome.SubnetBase))
+            // A local network inside the range would take traffic meant for members there: refuse.
+            // A wider one (such as 10.0.0.0/8) loses to ChainMail's more specific route: allow, and say so.
+            foreach (LocalNetwork local in attempt.LocalNetworks)
             {
-                Fail(attempt, CoreStrings.Join_RangeConflict);
-                return;
+                if (local.IsInside(welcome.SubnetBase, 16))
+                {
+                    Fail(attempt, Loc.F(CoreStrings.Join_RangeConflict, local, local.Adapter));
+                    return;
+                }
+            }
+
+            foreach (LocalNetwork local in attempt.LocalNetworks)
+            {
+                if (local.Overlaps(welcome.SubnetBase, 16))
+                {
+                    ctx.Log.Warn(Loc.F(CoreStrings.Join_RangeOverlapsWide, IPv4.Format(welcome.SubnetBase) + "/16", local, local.Adapter));
+                    break;
+                }
             }
 
             string cleanName = Log.SanitizeText(welcome.NetworkName).Trim();
@@ -343,7 +354,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
         ctx.Sender.Send(peer, buffer[..length]);
     }
 
-    private JoinAttempt StartAttempt(InviteCode invite, HashSet<uint> localSubnets)
+    private JoinAttempt StartAttempt(InviteCode invite, IReadOnlyList<LocalNetwork> localNetworks)
     {
         long now = MeshContext.Now;
         string cleanNetworkName = Log.SanitizeText(invite.NetworkName).Trim();
@@ -382,7 +393,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
             Invite = invite,
             Network = network,
             Inviter = inviter,
-            LocalSubnets = localSubnets,
+            LocalNetworks = localNetworks,
             Deadline = now + Math.Clamp(expiresIn, 60_000, 30 * 60_000),
             NextAttempt = now,
             NextStunRefresh = now + ctx.Timings.StunKeepaliveMs,

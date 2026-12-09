@@ -788,4 +788,12 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
     <value>Play</value>
     <comment>Button that plays the notification sound as a sample.</comment>
   </data>
+  <data name="Network_LocalInside" xml:space="preserve">
+    <value>The local network {0} on the adapter “{1}” lies within the address range of this network. Members whose addresses fall within {0} cannot be reached.</value>
+    <comment>{0} is an address range such as 10.20.0.0/24, {1} a network adapter name.</comment>
+  </data>
+  <data name="Network_InsideLocal" xml:space="preserve">
+    <value>The address range of this network lies within the local network {0} on the adapter “{1}”. Devices of that local network whose addresses fall within {2} cannot be reached while this network is on.</value>
+    <comment>{0} and {2} are address ranges such as 10.0.0.0/8, {1} a network adapter name.</comment>
+  </data>
 </root>
