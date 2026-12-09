@@ -84,6 +84,7 @@ internal sealed class MeshContext
     public RelayService Relay { get; set; } = null!;
     public InviteService Invites { get; set; } = null!;
     public JoinService Joins { get; set; } = null!;
+    public PolicyService Policies { get; set; } = null!;
     public DataPlane DataPlane { get; set; } = null!;
 
     public NodeId Me => Identity.NodeId;
@@ -93,6 +94,26 @@ internal sealed class MeshContext
     public IEnumerable<MeshNetwork> ActiveNetworks => Networks.Values.Where(n => !n.IsJoining);
 
     public void MarkDirty() => ConfigDirty = true;
+
+    /// <summary>Forgets a network here (after leaving it or being removed): disconnects, removes its address, wipes its key.</summary>
+    public void DropNetwork(MeshNetwork network)
+    {
+        long now = Now;
+        foreach (Peer peer in network.Peers.Values)
+        {
+            Handshakes.CancelFor(peer);
+            peer.DropSessions(Sessions, now);
+        }
+
+        Joins.CancelFor(network);
+        Invites.RemoveFor(network);
+        RemoveAdapterAddress(network);
+        network.ZeroPsk();
+        Networks.Remove(network.Id);
+        PausedNetworks.Remove(network.Id);
+        TopologyChanged(tagKeysChanged: true);
+        MarkDirty();
+    }
 
     public void ClearDirty() => ConfigDirty = false;
 

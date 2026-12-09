@@ -83,6 +83,11 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
             {
                 throw new InvalidOperationException(CoreStrings.Invite_NotMember);
             }
+
+            if (network.Policy is { InvitesAdminsOnly: true } && !network.IsAdmin(ctx.Me))
+            {
+                throw new InvalidOperationException(CoreStrings.Invite_AdminsOnly);
+            }
         }
 
         IPv4Endpoint[] candidates = await ctx.Candidates.GatherForInviteAsync(cancellationToken).ConfigureAwait(false);
@@ -168,6 +173,18 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
                 throw new FormatException(CoreStrings.Code_ReplyMismatch);
             }
 
+            if (invite.Network.IsRemoved(reply.JoinerId))
+            {
+                // Inviting someone who was removed lets them back in, which only admins may do.
+                if (!invite.Network.IsAdmin(ctx.Me))
+                {
+                    throw new InvalidOperationException(CoreStrings.Invite_RemovedMember);
+                }
+
+                NodeId returning = reply.JoinerId;
+                ctx.Policies.Change(invite.Network, p => p with { Removed = p.Removed.Where(r => r != returning).ToArray() });
+            }
+
             IPv4Endpoint[] validCandidates = ctx.FilterValidCandidates(reply.Candidates);
             string cleanName = Log.SanitizeText(reply.JoinerName).Trim();
             long now = MeshContext.Now;
@@ -191,7 +208,7 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
     {
         NodeId id = NodeId.FromPublicKey(joinerStatic);
         MeshNetwork network = invite.Network;
-        if (id == ctx.Me || network.IsJoining || !ctx.Networks.ContainsKey(network.Id))
+        if (id == ctx.Me || network.IsJoining || !ctx.Networks.ContainsKey(network.Id) || network.IsRemoved(id))
         {
             return null;
         }

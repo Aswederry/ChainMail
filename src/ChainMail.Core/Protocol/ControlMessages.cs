@@ -130,6 +130,36 @@ internal static class ControlMessages
         return new string(kept[..count]);
     }
 
+    public static int WritePolicy(Span<byte> destination, NetworkPolicy policy)
+    {
+        var w = new SpanWriter(destination);
+        w.U8((byte)MessageKind.Policy);
+        policy.Write(ref w);
+        return w.Position;
+    }
+
+    public static bool TryReadPolicy(ReadOnlySpan<byte> body, NetworkId networkId, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out NetworkPolicy? policy)
+    {
+        var r = new SpanReader(body);
+        return NetworkPolicy.TryRead(ref r, networkId, out policy) && r.Remaining == 0;
+    }
+
+    /// <summary>Asks for the policies after <paramref name="haveVersion"/>, to catch up on missed changes.</summary>
+    public static int WritePolicyRequest(Span<byte> destination, ulong haveVersion)
+    {
+        var w = new SpanWriter(destination);
+        w.U8((byte)MessageKind.PolicyRequest);
+        w.U64(haveVersion);
+        return w.Position;
+    }
+
+    public static bool TryReadPolicyRequest(ReadOnlySpan<byte> body, out ulong haveVersion)
+    {
+        var r = new SpanReader(body);
+        haveVersion = r.U64();
+        return r.Ok && r.Remaining == 0;
+    }
+
     public static int WriteKindOnly(Span<byte> destination, MessageKind kind)
     {
         if (destination.Length < 1)

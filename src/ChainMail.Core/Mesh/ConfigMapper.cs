@@ -54,6 +54,7 @@ internal static class ConfigMapper
                 MyIp = IPv4.Format(network.MyIp),
                 SelfVersion = network.Self.Version,
                 Off = ctx.PausedNetworks.ContainsKey(network.Id),
+                Policies = network.PolicyHistory.Select(EncodePolicy).ToList(),
             };
 
             foreach (Peer peer in network.Peers.Values)
@@ -147,6 +148,15 @@ internal static class ConfigMapper
                         RestoreMember(ctx, network, member, now);
                     }
 
+                    foreach (string encoded in saved.Policies)
+                    {
+                        if (DecodePolicy(encoded, network.Id) is { } policy &&
+                            (network.Policy is null || NetworkPolicy.MayFollow(network.Policy, policy)))
+                        {
+                            network.AddPolicy(policy);
+                        }
+                    }
+
                     (saved.Off ? ctx.PausedNetworks : ctx.Networks)[network.Id] = network;
                 }
                 finally
@@ -158,6 +168,27 @@ internal static class ConfigMapper
             {
                 ctx.Log.Error(Loc.F(CoreStrings.Config_SkippedNetwork, cleanName, ex.Message));
             }
+        }
+    }
+
+    private static string EncodePolicy(NetworkPolicy policy)
+    {
+        Span<byte> buffer = stackalloc byte[NetworkPolicy.MaxEncodedSize];
+        var w = new SpanWriter(buffer);
+        policy.Write(ref w);
+        return Convert.ToBase64String(buffer[..w.Position]);
+    }
+
+    private static NetworkPolicy? DecodePolicy(string encoded, NetworkId networkId)
+    {
+        try
+        {
+            var r = new SpanReader(Convert.FromBase64String(encoded));
+            return NetworkPolicy.TryRead(ref r, networkId, out NetworkPolicy? policy) && r.Remaining == 0 ? policy : null;
+        }
+        catch (FormatException)
+        {
+            return null;
         }
     }
 

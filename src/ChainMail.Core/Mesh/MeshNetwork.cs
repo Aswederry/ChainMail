@@ -84,6 +84,59 @@ internal sealed class MeshNetwork(NetworkId id, string name)
 
     public MemberRecord Self { get; set; } = null!;
 
+    /// <summary>Policies kept, oldest first; the last is current. Kept so members who missed changes can catch up.</summary>
+    public const int MaxPolicyHistory = 16;
+
+    private readonly List<NetworkPolicy> _policies = [];
+
+    public IReadOnlyList<NetworkPolicy> PolicyHistory => _policies;
+
+    /// <summary>The current policy, or null for a network from before ChainMail 0.4 that has none yet.</summary>
+    public NetworkPolicy? Policy => _policies.Count == 0 ? null : _policies[^1];
+
+    /// <summary>The member whose invite we used; its first policy is trusted as is.</summary>
+    public NodeId JoinedVia { get; set; }
+
+    /// <summary>Without a policy yet (a network from before 0.4), every member counts as an admin.</summary>
+    public MemberRole RoleOf(NodeId id) => Policy is { } policy ? policy.RoleOf(id) : MemberRole.Admin;
+
+    public bool IsAdmin(NodeId id) => RoleOf(id) != MemberRole.Member;
+
+    public bool IsRemoved(NodeId id) => Policy?.IsRemoved(id) == true;
+
+    public void AddPolicy(NetworkPolicy policy)
+    {
+        if (_policies.Count > 0 && _policies[^1].Version == policy.Version)
+        {
+            _policies[^1] = policy; // a competing change with the same number won
+        }
+        else
+        {
+            _policies.Add(policy);
+        }
+
+        if (_policies.Count > MaxPolicyHistory)
+        {
+            _policies.RemoveAt(0);
+        }
+    }
+
+    /// <summary>Tests: makes the network look like one from before 0.4.</summary>
+    internal void ForgetPoliciesForTests() => _policies.Clear();
+
+    public NetworkPolicy? PolicyAt(ulong version)
+    {
+        foreach (NetworkPolicy policy in _policies)
+        {
+            if (policy.Version == version)
+            {
+                return policy;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Other members, keyed by id. Only touch under the node lock.</summary>
     public Dictionary<NodeId, Peer> Peers { get; } = new();
 

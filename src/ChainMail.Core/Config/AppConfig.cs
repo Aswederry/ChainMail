@@ -98,6 +98,15 @@ public sealed class NetworkConfig
     /// <summary>Switched off by the user: kept, but not connected.</summary>
     public bool Off { get; set; }
 
+    private List<string> _policies = [];
+
+    /// <summary>The network's policies (base64, signed), oldest first. Absent for networks from before 0.4.</summary>
+    public List<string> Policies
+    {
+        get => _policies;
+        set => _policies = value ?? [];
+    }
+
     public List<MemberConfig> Members
     {
         get => _members;

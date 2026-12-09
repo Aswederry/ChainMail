@@ -359,4 +359,44 @@
     <value>The address range of this network ({0}) lies within the local network {1} on the adapter “{2}”. Devices of that local network within {0} cannot be reached while the network is on.</value>
     <comment>{0} and {1} are address ranges such as 10.0.0.0/8, {2} a network adapter name.</comment>
   </data>
+  <data name="Invite_AdminsOnly" xml:space="preserve">
+    <value>In this network only admins can create invites.</value>
+  </data>
+  <data name="Invite_RemovedMember" xml:space="preserve">
+    <value>This person was removed from the network. Only an admin can invite them back.</value>
+  </data>
+  <data name="Policy_NotAllowed" xml:space="preserve">
+    <value>This computer is not allowed to make that change in this network.</value>
+  </data>
+  <data name="Policy_YouWereRemoved" xml:space="preserve">
+    <value>{0}: {1} removed this computer from the network.</value>
+    <comment>{0} is a network name, {1} a person's name.</comment>
+  </data>
+  <data name="Policy_MemberRemoved" xml:space="preserve">
+    <value>{0}: {1} removed {2} from the network.</value>
+    <comment>{0} is a network name, {1} and {2} are people's names.</comment>
+  </data>
+  <data name="Policy_AdminAdded" xml:space="preserve">
+    <value>{0}: {1} made {2} an admin.</value>
+    <comment>{0} is a network name, {1} and {2} are people's names.</comment>
+  </data>
+  <data name="Policy_AdminDropped" xml:space="preserve">
+    <value>{0}: {1} removed {2} as an admin.</value>
+    <comment>{0} is a network name, {1} and {2} are people's names.</comment>
+  </data>
+  <data name="Policy_InvitesAdminsOnly" xml:space="preserve">
+    <value>{0}: {1} restricted invites to admins.</value>
+    <comment>{0} is a network name, {1} a person's name.</comment>
+  </data>
+  <data name="Policy_InvitesEveryone" xml:space="preserve">
+    <value>{0}: {1} allowed every member to invite.</value>
+    <comment>{0} is a network name, {1} a person's name.</comment>
+  </data>
+  <data name="Policy_TooManyAdmins" xml:space="preserve">
+    <value>A network can have at most {0} admins besides its owner.</value>
+    <comment>{0} is a number.</comment>
+  </data>
+  <data name="Policy_NetworkOff" xml:space="preserve">
+    <value>The network is switched off. It must be switched on for this change.</value>
+  </data>
 </root>

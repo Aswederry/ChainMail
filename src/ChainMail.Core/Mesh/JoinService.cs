@@ -308,6 +308,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
             }.Sign(ctx.Identity, network.Id);
 
             network.IsJoining = false;
+            network.JoinedVia = from.Id;
             _attempts.Remove(attempt);
             attempt.ZeroSecret();
 

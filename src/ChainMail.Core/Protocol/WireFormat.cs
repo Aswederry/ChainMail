@@ -42,4 +42,10 @@ internal enum MessageKind : byte
     RelayForward = 0x0A,
     RelayDeliver = 0x0B,
     Hello = 0x0C,
+
+    // Protocol 3 (ChainMail 0.4). Older versions ignore these.
+    Policy = 0x0D,
+    PolicyRequest = 0x0E,
+    KeyRequest = 0x0F,
+    KeyUpdate = 0x10,
 }

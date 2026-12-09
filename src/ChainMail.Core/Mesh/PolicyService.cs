@@ -1,0 +1,296 @@
+using ChainMail.Core.Resources;
+using ChainMail.Core.Buffers;
+using ChainMail.Core.Diagnostics;
+using ChainMail.Core.Model;
+using ChainMail.Core.Protocol;
+
+namespace ChainMail.Core.Mesh;
+
+/// <summary>
+/// Keeps each network's policy (owner, admins, removed members, invite rule) and spreads changes.
+/// A new version is accepted only if it validly follows the current one; a member that falls behind
+/// asks for the versions it missed. When two admins change the policy at the same moment, both pick
+/// the same winner, and the loser makes its change again on top of it.
+/// </summary>
+internal sealed class PolicyService(MeshContext ctx)
+{
+    private const long RequestCooldownMs = 5_000;
+
+    private readonly Dictionary<NetworkId, PendingChange> _pending = new();
+    private readonly Dictionary<NodeId, long> _lastRequestAt = new();
+    private readonly List<(string Network, string By)> _removals = [];
+
+    /// <summary>Our own latest change, made again if a competing change with the same number wins.</summary>
+    private sealed record PendingChange(ulong Version, byte[] Signature, Func<NetworkPolicy, NetworkPolicy> Change);
+
+    /// <summary>Networks this computer was removed from since the last call: (network name, removed by).</summary>
+    public List<(string Network, string By)> TakeRemovals()
+    {
+        var taken = new List<(string, string)>(_removals);
+        _removals.Clear();
+        return taken;
+    }
+
+    /// <summary>The first policy of a network created here: we're its owner.</summary>
+    public void StartOwned(MeshNetwork network, byte[] ownerNonce)
+    {
+        var first = new NetworkPolicy
+        {
+            Version = 1,
+            OwnerKey = ctx.Identity.PublicKey.ToArray(),
+            OwnerNonce = ownerNonce,
+            KeyTag = network.PskTag,
+        };
+        network.AddPolicy(first.Sign(ctx.Identity, network.Id));
+    }
+
+    /// <summary>
+    /// Makes a change and tells everyone. <paramref name="change"/> receives a copy of the current policy
+    /// with the next version number. Throws if this computer may not make it. Call under the lock.
+    /// </summary>
+    public void Change(MeshNetwork network, Func<NetworkPolicy, NetworkPolicy> change)
+    {
+        NetworkPolicy current = network.Policy ?? FirstForOldNetwork(network);
+        NetworkPolicy next = change(current with { Version = current.Version + 1 }).Sign(ctx.Identity, network.Id);
+        if (!NetworkPolicy.MayFollow(current, next))
+        {
+            throw new InvalidOperationException(CoreStrings.Policy_NotAllowed);
+        }
+
+        _pending[network.Id] = new PendingChange(next.Version, next.Signature, change);
+        Adopt(network, next, from: null);
+    }
+
+    public void SendTo(Peer peer)
+    {
+        if (!peer.Network.IsJoining && peer.Network.Policy is { } policy)
+        {
+            Send(peer, policy);
+        }
+    }
+
+    public void OnPolicy(Peer from, ReadOnlySpan<byte> body)
+    {
+        MeshNetwork network = from.Network;
+        if (network.IsJoining || !ControlMessages.TryReadPolicy(body, network.Id, out NetworkPolicy? next))
+        {
+            return;
+        }
+
+        NetworkPolicy? current = network.Policy;
+        if (current is null)
+        {
+            // The first policy we see: from the member who let us in, from the owner, or, for a network
+            // from before 0.4, from any member (they were all admins).
+            bool trusted = from.Id == network.JoinedVia ||
+                           (next.HasOwner ? next.Signer == next.Owner : network.Peers.ContainsKey(next.Signer));
+            if (trusted)
+            {
+                Adopt(network, next, from);
+            }
+
+            return;
+        }
+
+        if (current.SameAs(next) || next.HasOwner != current.HasOwner)
+        {
+            return;
+        }
+
+        if (next.Version == current.Version + 1)
+        {
+            if (NetworkPolicy.MayFollow(current, next))
+            {
+                Adopt(network, next, from);
+            }
+
+            return;
+        }
+
+        if (next.Version > current.Version + 1)
+        {
+            // The owner can be believed outright; anyone else needs the versions in between.
+            if (next.HasOwner && next.Signer == next.Owner)
+            {
+                Adopt(network, next, from);
+            }
+            else
+            {
+                Request(from, current.Version);
+            }
+
+            return;
+        }
+
+        if (next.Version == current.Version)
+        {
+            // Two changes with the same number: the lower hash wins everywhere.
+            NetworkPolicy? previous = network.PolicyAt(current.Version - 1);
+            if (previous is not null && NetworkPolicy.MayFollow(previous, next) &&
+                next.Hash(network.Id).AsSpan().SequenceCompareTo(current.Hash(network.Id)) < 0)
+            {
+                Adopt(network, next, from);
+                RedoLostChange(network);
+            }
+            else
+            {
+                Send(from, current);
+            }
+
+            return;
+        }
+
+        Send(from, current); // they're behind
+    }
+
+    public void OnPolicyRequest(Peer from, ReadOnlySpan<byte> body)
+    {
+        if (from.Network.IsJoining || !ControlMessages.TryReadPolicyRequest(body, out ulong have))
+        {
+            return;
+        }
+
+        foreach (NetworkPolicy policy in from.Network.PolicyHistory)
+        {
+            if (policy.Version > have)
+            {
+                Send(from, policy);
+            }
+        }
+    }
+
+    /// <summary>A network from before 0.4 gets its first policy: everyone known becomes an admin.</summary>
+    private NetworkPolicy FirstForOldNetwork(MeshNetwork network)
+    {
+        NodeId[] admins = network.Peers.Values
+            .Where(p => !p.Record.HasLeft)
+            .Select(p => p.Id)
+            .Prepend(ctx.Me)
+            .Take(NetworkPolicy.MaxAdmins)
+            .ToArray();
+        return new NetworkPolicy { Version = 0, Admins = admins, KeyTag = network.PskTag };
+    }
+
+    private void Adopt(MeshNetwork network, NetworkPolicy next, Peer? from)
+    {
+        NetworkPolicy? previous = network.PolicyAt(next.Version - 1) ?? network.Policy;
+        network.AddPolicy(next);
+        ctx.MarkDirty();
+        LogChanges(network, previous, next);
+
+        foreach (Peer peer in network.Peers.Values)
+        {
+            if (peer != from)
+            {
+                Send(peer, next, onlyIfAlive: true);
+            }
+        }
+
+        if (next.IsRemoved(ctx.Me))
+        {
+            string by = NameOf(network, next.Signer);
+            ctx.Log.Warn(Loc.F(CoreStrings.Policy_YouWereRemoved, network.Name, by));
+            _removals.Add((network.Name, by));
+            _pending.Remove(network.Id);
+            ctx.DropNetwork(network);
+            return;
+        }
+
+        long now = MeshContext.Now;
+        foreach (Peer peer in network.Peers.Values.Where(p => next.IsRemoved(p.Id)).ToList())
+        {
+            ctx.Gossip.RemoveRemovedMember(network, peer, now);
+        }
+
+        ctx.TopologyChanged(tagKeysChanged: true);
+    }
+
+    private void RedoLostChange(MeshNetwork network)
+    {
+        if (!_pending.TryGetValue(network.Id, out PendingChange? pending))
+        {
+            return;
+        }
+
+        NetworkPolicy? kept = network.PolicyAt(pending.Version);
+        if (kept is not null && kept.Signature.AsSpan().SequenceEqual(pending.Signature))
+        {
+            return; // ours won
+        }
+
+        _pending.Remove(network.Id);
+        try
+        {
+            Change(network, pending.Change);
+        }
+        catch (InvalidOperationException ex)
+        {
+            ctx.Log.Warn(ex.Message); // no longer allowed after the other change
+        }
+    }
+
+    private void LogChanges(MeshNetwork network, NetworkPolicy? previous, NetworkPolicy next)
+    {
+        if (previous is null)
+        {
+            return;
+        }
+
+        string by = NameOf(network, next.Signer);
+        foreach (NodeId id in next.Removed.Where(r => !previous.IsRemoved(r)))
+        {
+            ctx.Log.Info(Loc.F(CoreStrings.Policy_MemberRemoved, network.Name, by, NameOf(network, id)));
+        }
+
+        foreach (NodeId id in next.Admins.Where(a => previous.RoleOf(a) == MemberRole.Member))
+        {
+            ctx.Log.Info(Loc.F(CoreStrings.Policy_AdminAdded, network.Name, by, NameOf(network, id)));
+        }
+
+        foreach (NodeId id in previous.Admins.Where(a => next.RoleOf(a) == MemberRole.Member && !next.IsRemoved(a)))
+        {
+            ctx.Log.Info(Loc.F(CoreStrings.Policy_AdminDropped, network.Name, by, NameOf(network, id)));
+        }
+
+        if (next.InvitesAdminsOnly != previous.InvitesAdminsOnly)
+        {
+            ctx.Log.Info(Loc.F(next.InvitesAdminsOnly ? CoreStrings.Policy_InvitesAdminsOnly : CoreStrings.Policy_InvitesEveryone, network.Name, by));
+        }
+    }
+
+    private string NameOf(MeshNetwork network, NodeId id) =>
+        id == ctx.Me ? ctx.DisplayName
+        : network.Peers.TryGetValue(id, out Peer? peer) ? Log.SanitizeText(peer.DisplayName)
+        : id.ToShortString();
+
+    private void Request(Peer from, ulong have)
+    {
+        long now = MeshContext.Now;
+        if (_lastRequestAt.TryGetValue(from.Id, out long last) && now - last < RequestCooldownMs)
+        {
+            return;
+        }
+
+        if (_lastRequestAt.Count > 512)
+        {
+            _lastRequestAt.Clear();
+        }
+
+        _lastRequestAt[from.Id] = now;
+        Span<byte> buffer = Scratch.Build;
+        int length = ControlMessages.WritePolicyRequest(buffer, have);
+        ctx.Sender.Send(from, buffer[..length]);
+    }
+
+    private void Send(Peer peer, NetworkPolicy policy, bool onlyIfAlive = false)
+    {
+        if (onlyIfAlive && !peer.IsAlive(MeshContext.Now, ctx.Timings.SessionTimeoutMs))
+        {
+            return;
+        }
+
+        Span<byte> buffer = Scratch.Build;
+        int length = ControlMessages.WritePolicy(buffer, policy);
+        ctx.Sender.Send(peer, buffer[..length]);
+    }
+}

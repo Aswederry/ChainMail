@@ -61,6 +61,7 @@ public sealed class MeshNode : IDisposable
         _ctx.Handshakes = new HandshakeService(_ctx);
         _ctx.Connections = new ConnectionManager(_ctx);
         _ctx.Gossip = new GossipService(_ctx);
+        _ctx.Policies = new PolicyService(_ctx);
         _ctx.Paths = new PathService(_ctx);
         _ctx.Relay = new RelayService(_ctx);
         _ctx.Invites = new InviteService(_ctx);
@@ -188,7 +189,10 @@ public sealed class MeshNode : IDisposable
         List<LocalNetwork> localNetworks = LocalAddresses.GetLanNetworks(_ctx.IsVirtualAddress, Tunnel.WintunNames.AdapterName);
         lock (_ctx.Sync)
         {
-            var network = new MeshNetwork(NetworkId.NewRandom(), name[..Math.Min(name.Length, 64)]);
+            // The id is derived from our key, which proves to every member that we created (own) it.
+            byte[] ownerNonce = RandomNumberGenerator.GetBytes(NetworkPolicy.OwnerNonceSize);
+            NetworkId networkId = NetworkPolicy.OwnedNetworkId(_ctx.Identity.PublicKey, ownerNonce);
+            var network = new MeshNetwork(networkId, name[..Math.Min(name.Length, 64)]);
             byte[] psk = RandomNumberGenerator.GetBytes(ControlMessages.PskSize);
             try
             {
@@ -198,6 +202,8 @@ public sealed class MeshNode : IDisposable
             {
                 CryptographicOperations.ZeroMemory(psk);
             }
+
+            _ctx.Policies.StartOwned(network, ownerNonce);
 
             network.SubnetBase = AddressAllocator.PickSubnet(_ctx.AllSubnets.ToList(), localNetworks);
             network.MyIp = AddressAllocator.AllocateHost(network, Id);
@@ -256,19 +262,7 @@ public sealed class MeshNode : IDisposable
                 _ctx.Gossip.UpdateSelf(network, r => r with { Flags = MemberFlags.Left });
             }
 
-            long now = MeshContext.Now;
-            foreach (Peer peer in network.Peers.Values)
-            {
-                _ctx.Handshakes.CancelFor(peer);
-                peer.DropSessions(_ctx.Sessions, now);
-            }
-
-            _ctx.Joins.CancelFor(network);
-            _ctx.Invites.RemoveFor(network);
-            _ctx.RemoveAdapterAddress(network);
-            network.ZeroPsk();
-            _ctx.Networks.Remove(id);
-            _ctx.TopologyChanged(tagKeysChanged: true);
+            _ctx.DropNetwork(network);
             _ctx.Log.Info(Loc.F(CoreStrings.Node_Left, network.Name));
         }
 
@@ -328,6 +322,87 @@ public sealed class MeshNode : IDisposable
         _wake.Set();
     }
 
+    /// <summary>
+    /// Removes a member (owner or admins only). Everyone disconnects from it and refuses it from then on;
+    /// it can only come back through an invite from an admin.
+    /// </summary>
+    public void RemoveMember(NetworkId id, NodeId member)
+    {
+        lock (_ctx.Sync)
+        {
+            MeshNetwork network = ActiveNetwork(id);
+            if (member == Id)
+            {
+                throw new InvalidOperationException(CoreStrings.Policy_NotAllowed);
+            }
+
+            _ctx.Policies.Change(network, p => p with
+            {
+                Admins = p.Admins.Where(a => a != member).ToArray(),
+                Removed = p.IsRemoved(member) ? p.Removed : p.Removed.Append(member).TakeLast(NetworkPolicy.MaxRemoved).ToArray(),
+            });
+        }
+
+        _wake.Set();
+    }
+
+    /// <summary>Makes a member an admin or an ordinary member again (the owner only; in networks from before 0.4, any admin).</summary>
+    public void SetAdmin(NetworkId id, NodeId member, bool admin)
+    {
+        lock (_ctx.Sync)
+        {
+            MeshNetwork network = ActiveNetwork(id);
+            _ctx.Policies.Change(network, p =>
+            {
+                if (!admin)
+                {
+                    return p with { Admins = p.Admins.Where(a => a != member).ToArray() };
+                }
+
+                if (p.Admins.Length >= NetworkPolicy.MaxAdmins)
+                {
+                    throw new InvalidOperationException(Loc.F(CoreStrings.Policy_TooManyAdmins, NetworkPolicy.MaxAdmins));
+                }
+
+                return p.RoleOf(member) != MemberRole.Member ? p : p with { Admins = [.. p.Admins, member] };
+            });
+        }
+
+        _wake.Set();
+    }
+
+    /// <summary>Lets only admins invite, or every member (owner or admins only).</summary>
+    public void SetInvitesAdminsOnly(NetworkId id, bool adminsOnly)
+    {
+        lock (_ctx.Sync)
+        {
+            _ctx.Policies.Change(ActiveNetwork(id), p => p with { InvitesAdminsOnly = adminsOnly });
+        }
+
+        _wake.Set();
+    }
+
+    /// <summary>Networks this computer was removed from since the last call: (network name, who removed it).</summary>
+    public List<(string Network, string By)> TakeRemovals()
+    {
+        lock (_ctx.Sync)
+        {
+            return _ctx.Policies.TakeRemovals();
+        }
+    }
+
+    private MeshNetwork ActiveNetwork(NetworkId id)
+    {
+        if (_ctx.PausedNetworks.ContainsKey(id))
+        {
+            throw new InvalidOperationException(CoreStrings.Policy_NetworkOff);
+        }
+
+        return _ctx.Networks.TryGetValue(id, out MeshNetwork? network) && !network.IsJoining
+            ? network
+            : throw new InvalidOperationException(CoreStrings.Invite_NotMember);
+    }
+
     public NodeSettings GetSettings()
     {
         lock (_ctx.Sync)
@@ -383,7 +458,7 @@ public sealed class MeshNode : IDisposable
                     members = peerArray.Length == 0 ? [] : new MemberSnapshot[peerArray.Length];
                     for (int i = 0; i < peerArray.Length; i++)
                     {
-                        members[i] = Describe(peerArray[i], now, t, isOn);
+                        members[i] = Describe(peerArray[i], now, t, isOn, n.RoleOf(peerArray[i].Id));
                     }
                 }
                 else
@@ -403,7 +478,7 @@ public sealed class MeshNode : IDisposable
                     {
                         if (peerArray[i].Record.Version > 0)
                         {
-                            members[mi++] = Describe(peerArray[i], now, t, isOn);
+                            members[mi++] = Describe(peerArray[i], now, t, isOn, n.RoleOf(peerArray[i].Id));
                         }
                     }
                 }
@@ -435,7 +510,10 @@ public sealed class MeshNode : IDisposable
                     n.IsJoining,
                     members,
                     isOn,
-                    overlap);
+                    overlap,
+                    n.RoleOf(Id),
+                    n.Policy?.InvitesAdminsOnly == true,
+                    n.Policy?.HasOwner == true);
             }
 
             if (networks.Length > 1)
@@ -522,7 +600,7 @@ public sealed class MeshNode : IDisposable
         return true;
     }
 
-    private static MemberSnapshot Describe(Peer peer, long now, MeshTimings t, bool networkOn)
+    private static MemberSnapshot Describe(Peer peer, long now, MeshTimings t, bool networkOn, MemberRole role)
     {
         bool alive = peer.IsAlive(now, t.SessionTimeoutMs);
         PeerStatus status;
@@ -560,7 +638,8 @@ public sealed class MeshNode : IDisposable
             peer.BytesIn,
             peer.BytesOut,
             peer.AppVersion,
-            ProtocolInfo.Compare(peer.ProtocolVersion, peer.ProtocolMinCompatible));
+            ProtocolInfo.Compare(peer.ProtocolVersion, peer.ProtocolMinCompatible),
+            role);
     }
 
     private void MaintenanceLoop()

@@ -54,6 +54,7 @@ internal sealed class GossipService(MeshContext ctx)
                         }
 
                         SendRecords(peer, _rosterScratch);
+                        ctx.Policies.SendTo(peer);
                     }
                 }
             }
@@ -98,6 +99,7 @@ internal sealed class GossipService(MeshContext ctx)
         }
 
         SendRoster(peer);
+        ctx.Policies.SendTo(peer);
         FillNeighbors(peer.Network, MeshContext.Now, _neighborsScratch);
         SendNeighbors(peer, _neighborsScratch);
         _neighborsDirty = true;
@@ -251,7 +253,7 @@ internal sealed class GossipService(MeshContext ctx)
             return existing;
         }
 
-        if (network.Tombstones.ContainsKey(id) || network.Peers.Count >= MeshNetwork.MaxPeers)
+        if (network.Tombstones.ContainsKey(id) || network.IsRemoved(id) || network.Peers.Count >= MeshNetwork.MaxPeers)
         {
             return null;
         }
@@ -282,6 +284,25 @@ internal sealed class GossipService(MeshContext ctx)
         ctx.Log.Info(Loc.F(CoreStrings.Member_Left, network.Name, Log.SanitizeText(peer.DisplayName)));
     }
 
+    /// <summary>An admin removed this member: disconnect and forget it (the policy keeps it out).</summary>
+    public void RemoveRemovedMember(MeshNetwork network, Peer peer, long now)
+    {
+        ctx.Handshakes.CancelFor(peer);
+        ctx.Invites.RemoveForPeer(peer);
+        peer.DropSessions(ctx.Sessions, now);
+        peer.ClearNeighbors();
+        network.Peers.Remove(peer.Id);
+        foreach (Peer other in network.Peers.Values)
+        {
+            if (other.Paths.Relay == peer)
+            {
+                other.Paths.Relay = null;
+            }
+        }
+
+        MarkNeighborsChanged();
+    }
+
     private bool Merge(
         MeshNetwork network,
         MemberRecord record,
@@ -289,7 +310,7 @@ internal sealed class GossipService(MeshContext ctx)
         ref ulong selfLeapfrogVersion,
         ref List<MemberRecord>? newlySigned)
     {
-        if (!record.IsSigned || !MemberVersions.IsAcceptable(record.Version))
+        if (!record.IsSigned || !MemberVersions.IsAcceptable(record.Version) || network.IsRemoved(record.Id))
         {
             return false;
         }
