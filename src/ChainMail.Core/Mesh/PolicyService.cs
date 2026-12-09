@@ -83,10 +83,13 @@ internal sealed class PolicyService(MeshContext ctx)
         NetworkPolicy? current = network.Policy;
         if (current is null)
         {
-            // The first policy we see: from the member who let us in, from the owner, or, for a network
-            // from before 0.4, from any member (they were all admins).
-            bool trusted = from.Id == network.JoinedVia ||
-                           (next.HasOwner ? next.Signer == next.Owner : network.Peers.ContainsKey(next.Signer));
+            // The first policy we see: from the owner (reading it proved the owner created the network), or
+            // from the member who let us in. A policy without an owner could come from any member, so a
+            // newcomer takes it only from its inviter; members from before 0.4 had no inviter recorded,
+            // and there every member was an admin.
+            bool trusted = next.HasOwner
+                ? next.Signer == next.Owner || from.Id == network.JoinedVia
+                : from.Id == network.JoinedVia || (network.JoinedVia == default && network.Peers.ContainsKey(next.Signer));
             if (trusted)
             {
                 Adopt(network, next, from);
@@ -95,7 +98,19 @@ internal sealed class PolicyService(MeshContext ctx)
             return;
         }
 
-        if (current.SameAs(next) || next.HasOwner != current.HasOwner)
+        if (next.HasOwner != current.HasOwner)
+        {
+            // Only the network's creator can prove ownership, so an owner's policy replaces policies without one.
+            if (next.HasOwner && next.Signer == next.Owner)
+            {
+                network.ForgetPolicies();
+                Adopt(network, next, from);
+            }
+
+            return;
+        }
+
+        if (current.SameAs(next, network.Id) || RollsBackKey(network, current, next))
         {
             return;
         }
@@ -113,7 +128,7 @@ internal sealed class PolicyService(MeshContext ctx)
         if (next.Version > current.Version + 1)
         {
             // The owner can be believed outright; anyone else needs the versions in between.
-            if (next.HasOwner && next.Signer == next.Owner)
+            if (NetworkPolicy.MayReplace(current, next))
             {
                 Adopt(network, next, from);
             }
@@ -145,6 +160,10 @@ internal sealed class PolicyService(MeshContext ctx)
 
         Send(from, current); // they're behind
     }
+
+    /// <summary>A key change back to a retired key, which removed members may know.</summary>
+    private static bool RollsBackKey(MeshNetwork network, NetworkPolicy current, NetworkPolicy next) =>
+        next.KeyEpoch > current.KeyEpoch && network.OldKeyByTag(next.KeyTag) is not null;
 
     public void OnPolicyRequest(Peer from, ReadOnlySpan<byte> body)
     {

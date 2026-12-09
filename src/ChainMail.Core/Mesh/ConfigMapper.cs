@@ -163,7 +163,7 @@ internal static class ConfigMapper
                     foreach (string encoded in saved.Policies)
                     {
                         if (DecodePolicy(encoded, network.Id) is { } policy &&
-                            (network.Policy is null || NetworkPolicy.MayFollow(network.Policy, policy)))
+                            (network.Policy is null || NetworkPolicy.MayReplace(network.Policy, policy)))
                         {
                             network.AddPolicy(policy);
                         }
@@ -171,7 +171,16 @@ internal static class ConfigMapper
 
                     foreach (string oldKey in saved.OldKeys)
                     {
-                        byte[] bytes = Convert.FromBase64String(oldKey);
+                        byte[] bytes;
+                        try
+                        {
+                            bytes = Convert.FromBase64String(oldKey);
+                        }
+                        catch (FormatException)
+                        {
+                            continue; // one damaged entry mustn't cost the whole network
+                        }
+
                         network.AddOldKey(bytes);
                         CryptographicOperations.ZeroMemory(bytes);
                     }

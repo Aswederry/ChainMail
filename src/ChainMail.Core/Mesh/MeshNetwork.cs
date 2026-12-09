@@ -122,7 +122,8 @@ internal sealed class MeshNetwork(NetworkId id, string name)
     }
 
     /// <summary>Tests: makes the network look like one from before 0.4.</summary>
-    internal void ForgetPoliciesForTests() => _policies.Clear();
+    /// <summary>Drops every policy, for one proving the owner to replace those without.</summary>
+    internal void ForgetPolicies() => _policies.Clear();
 
     public NetworkPolicy? PolicyAt(ulong version)
     {

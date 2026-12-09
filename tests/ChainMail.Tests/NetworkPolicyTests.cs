@@ -42,7 +42,7 @@ public class NetworkPolicyTests
         Assert.Equal(MemberRole.Owner, first.RoleOf(Owner.NodeId));
 
         NetworkPolicy read = RoundTrip(first, id);
-        Assert.True(read.SameAs(first));
+        Assert.True(read.SameAs(first, id));
         Assert.Equal(Owner.NodeId, read.Owner);
     }
 
@@ -72,7 +72,7 @@ public class NetworkPolicyTests
         NetworkPolicy v2 = Next(v1, p => p with { Admins = [Admin.NodeId] }, Owner, id);
         Assert.True(NetworkPolicy.MayFollow(v1, v2));
 
-        NetworkPolicy removeMember = Next(v2, p => p with { Removed = [Member.NodeId], KeyEpoch = 1 }, Admin, id);
+        NetworkPolicy removeMember = Next(v2, p => p with { Removed = [Member.NodeId], KeyEpoch = 1, KeyTag = 8 }, Admin, id);
         Assert.True(NetworkPolicy.MayFollow(v2, removeMember));
 
         NetworkPolicy selfPromotion = Next(v2, p => p with { Admins = [Admin.NodeId, Member.NodeId] }, Admin, id);
@@ -124,5 +124,16 @@ public class NetworkPolicyTests
         }).Sign(Owner, id);
         RoundTrip(full, id);
         Assert.True(1 + NetworkPolicy.MaxEncodedSize <= WireFormat.MaxControlMessage);
+    }
+
+    [Fact]
+    public void KeyEpoch_MovesOneStep_WithANewKey()
+    {
+        (NetworkId id, NetworkPolicy first) = OwnedNetwork();
+        Assert.False(NetworkPolicy.MayFollow(first, Next(first, p => p with { KeyEpoch = uint.MaxValue, KeyTag = 9 }, Owner, id)));
+        Assert.False(NetworkPolicy.MayFollow(first, Next(first, p => p with { KeyEpoch = 1 }, Owner, id))); // same key
+        Assert.False(NetworkPolicy.MayFollow(first, Next(first, p => p with { KeyTag = 9 }, Owner, id))); // key without a step
+        Assert.False(NetworkPolicy.MayFollow(first, Next(first, p => p with { KeyEpoch = 1, KeyTag = 0 }, Owner, id)));
+        Assert.True(NetworkPolicy.MayFollow(first, Next(first, p => p with { KeyEpoch = 1, KeyTag = 9 }, Owner, id)));
     }
 }

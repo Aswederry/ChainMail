@@ -109,7 +109,7 @@ public class RoleTests
             {
                 lock (node.Node.Context.Sync)
                 {
-                    node.Node.Context.Networks[net].ForgetPoliciesForTests();
+                    node.Node.Context.Networks[net].ForgetPolicies();
                 }
             }
 

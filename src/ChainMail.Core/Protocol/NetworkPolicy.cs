@@ -120,7 +120,22 @@ public sealed record NetworkPolicy
         return SHA256.HashData(payload[..length]);
     }
 
-    public bool SameAs(NetworkPolicy other) => Version == other.Version && Signature.AsSpan().SequenceEqual(other.Signature);
+    /// <summary>
+    /// The same change, compared by content: ECDSA signatures aren't unique, so two encodings of one
+    /// change can carry different signatures.
+    /// </summary>
+    public bool SameAs(NetworkPolicy other, NetworkId networkId) =>
+        Version == other.Version && Hash(networkId).AsSpan().SequenceEqual(other.Hash(networkId));
+
+    /// <summary>
+    /// Whether <paramref name="next"/> may replace <paramref name="current"/>: it follows it, or it's a later
+    /// version from the owner, who is believed without the versions in between.
+    /// </summary>
+    public static bool MayReplace(NetworkPolicy current, NetworkPolicy next) =>
+        MayFollow(current, next) ||
+        (next.Version > current.Version && next.HasOwner && current.HasOwner && next.Signer == next.Owner &&
+         next.OwnerKey.AsSpan().SequenceEqual(current.OwnerKey) && next.OwnerNonce.AsSpan().SequenceEqual(current.OwnerNonce) &&
+         next.KeyEpoch >= current.KeyEpoch && IsWellFormed(next));
 
     /// <summary>
     /// Whether <paramref name="next"/> may follow <paramref name="previous"/> (its version must be exactly one
@@ -132,7 +147,15 @@ public sealed record NetworkPolicy
     {
         if (next.Version != previous.Version + 1 || !IsWellFormed(next) ||
             next.HasOwner != previous.HasOwner || !next.OwnerKey.AsSpan().SequenceEqual(previous.OwnerKey) ||
-            !next.OwnerNonce.AsSpan().SequenceEqual(previous.OwnerNonce) || next.KeyEpoch < previous.KeyEpoch)
+            !next.OwnerNonce.AsSpan().SequenceEqual(previous.OwnerNonce))
+        {
+            return false;
+        }
+
+        // The key changes one step at a time, always to a new key; otherwise it stays as it was.
+        bool sameKey = next.KeyEpoch == previous.KeyEpoch && next.KeyTag == previous.KeyTag;
+        bool nextKey = (ulong)next.KeyEpoch == previous.KeyEpoch + 1UL && next.KeyTag != 0 && next.KeyTag != previous.KeyTag;
+        if (!sameKey && !nextKey)
         {
             return false;
         }
