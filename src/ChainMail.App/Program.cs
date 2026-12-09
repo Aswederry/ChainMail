@@ -25,6 +25,9 @@ internal static class Program
             return 2;
         }
 
+        // Before anything else: an elevated copy outside Program Files keeps its exe from being swapped.
+        Services.Integration.AppInstall.LockRunningExe();
+
         // One instance per user + data folder: two would fight over the adapter and the UDP port.
         Mutex? instance = null;
         try

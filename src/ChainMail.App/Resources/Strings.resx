@@ -989,4 +989,11 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
     <value>Windows Firewall did not accept the rule for shared devices: {0}</value>
     <comment>{0} is the message from Windows.</comment>
   </data>
+  <data name="Install_LockFailed" xml:space="preserve">
+    <value>The running ChainMail.exe could not be locked against replacement, so it will not be installed: {0}</value>
+    <comment>{0} is a system error message.</comment>
+  </data>
+  <data name="Install_NotLocked" xml:space="preserve">
+    <value>ChainMail cannot install this copy because its file could not be protected against replacement. Run the installed copy, or start this one again.</value>
+  </data>
 </root>

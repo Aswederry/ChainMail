@@ -56,9 +56,39 @@ internal static class AppInstall
         }
     }
 
+    /// <summary>The running exe, held open so it can't be renamed or replaced; see <see cref="LockRunningExe"/>.</summary>
+    private static FileStream? s_runningExe;
+
+    /// <summary>
+    /// An elevated copy started from a folder like Downloads copies itself into Program Files later on.
+    /// Any program of the user's could rename the running exe and put another in its place, which would
+    /// then be installed and started as administrator; holding the file open without sharing delete
+    /// prevents that, and the copy is made from this handle.
+    /// </summary>
+    public static void LockRunningExe()
+    {
+        if (!CanInstall || IsRunningInstalledCopy || Environment.ProcessPath is not { } path)
+        {
+            return;
+        }
+
+        try
+        {
+            s_runningExe = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn(Loc.F(Strings.Install_LockFailed, ex.Message));
+        }
+    }
+
     private static void CopyRunningExe(bool onlyIfNewer)
     {
         string source = Environment.ProcessPath ?? throw new InvalidOperationException("Couldn't find ChainMail.exe.");
+        if (s_runningExe is null && !IsRunningInstalledCopy)
+        {
+            throw new InvalidOperationException(Strings.Install_NotLocked);
+        }
         if (File.Exists(ExePath))
         {
             Version? installed = InstalledVersion;
@@ -83,7 +113,12 @@ internal static class AppInstall
         }
 
         string temp = ExePath + ".new";
-        File.Copy(source, temp, overwrite: true);
+        using (var target = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            s_runningExe!.Position = 0;
+            s_runningExe.CopyTo(target); // from the locked handle, not the path
+        }
+
         try
         {
             File.Move(temp, ExePath, overwrite: true);
