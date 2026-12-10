@@ -144,6 +144,51 @@ public sealed class PublicAddressTracker
     }
 
     /// <summary>
+    /// What the recent observations say about the router: <see cref="NatBehavior.Symmetric"/> when different
+    /// observers see different ports, <see cref="NatBehavior.Normal"/> when at least two agree on the same
+    /// address and port (STUN preferred when fresh), and <see cref="NatBehavior.Unknown"/> otherwise.
+    /// </summary>
+    public NatBehavior Classify(long maxAgeMs)
+    {
+        if (LooksSymmetric(maxAgeMs))
+        {
+            return NatBehavior.Symmetric;
+        }
+
+        long now = Environment.TickCount64;
+        lock (_gate)
+        {
+            bool hasFreshStun = false;
+            foreach (ReportEntry report in _reports.Values)
+            {
+                hasFreshStun |= report.Source == PublicAddressSource.Stun && now - report.At <= maxAgeMs;
+            }
+
+            IPv4Endpoint first = default;
+            int agreeing = 0;
+            foreach (ReportEntry report in _reports.Values)
+            {
+                if (now - report.At > maxAgeMs || (hasFreshStun && report.Source != PublicAddressSource.Stun))
+                {
+                    continue;
+                }
+
+                if (agreeing == 0)
+                {
+                    first = report.Endpoint;
+                    agreeing = 1;
+                }
+                else if (report.Endpoint == first)
+                {
+                    agreeing++;
+                }
+            }
+
+            return agreeing >= 2 ? NatBehavior.Normal : NatBehavior.Unknown;
+        }
+    }
+
+    /// <summary>
     /// True when different observers see us on the same public IP but different ports: the router
     /// picks a new port per destination ("symmetric NAT"), which makes direct connections unlikely.
     /// Prefers STUN observations when fresh so a single peer cannot spoof symmetric NAT detection.

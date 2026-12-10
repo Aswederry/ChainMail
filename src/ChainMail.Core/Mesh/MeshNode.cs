@@ -75,6 +75,7 @@ public sealed class MeshNode : IDisposable
         _ctx.Invites = new InviteService(_ctx);
         _ctx.Joins = new JoinService(_ctx);
         _ctx.Reconnects = new ReconnectService(_ctx);
+        _ctx.NatInfo = new NatInfoService(_ctx);
         _ctx.DataPlane = new DataPlane(_ctx);
         _dispatcher = new ReceiveDispatcher(_ctx);
         _ctx.Dispatcher = _dispatcher;
@@ -468,6 +469,21 @@ public sealed class MeshNode : IDisposable
     public Task<ReconnectHandle> UseReconnectCodeAsync(string reconnectCode, CancellationToken cancellationToken = default) =>
         _ctx.Reconnects.UseCodeAsync(reconnectCode, cancellationToken);
 
+    /// <summary>
+    /// The connection check the user asked for: asks the STUN servers where they see this computer (the only
+    /// use of STUN outside invites and reconnect codes, and only on request) and says how the router behaves.
+    /// </summary>
+    public async Task<ConnectionCheck> CheckConnectionAsync(CancellationToken cancellationToken = default)
+    {
+        int answers = await _ctx.Candidates.QueryStunAsync(cancellationToken).ConfigureAwait(false);
+        lock (_ctx.Sync)
+        {
+            NatBehavior nat = _ctx.NatInfo.Refresh();
+            IPv4Endpoint? publicEndpoint = _ctx.PublicAddresses.GetFresh(60_000) is { Length: > 0 } fresh ? fresh[0] : null;
+            return new ConnectionCheck(answers, publicEndpoint?.ToString(), nat, LocalEndpoint.Port);
+        }
+    }
+
     /// <summary>Joiner: starts joining with an invite code; returns the reply code to send back.</summary>
     public Task<JoinHandle> BeginJoinAsync(string inviteCode, CancellationToken cancellationToken = default) =>
         _ctx.Joins.BeginJoinAsync(inviteCode, cancellationToken);
@@ -830,7 +846,8 @@ public sealed class MeshNode : IDisposable
                 _ctx.PublicAddresses.LooksSymmetric(10 * 60_000),
                 _ctx.Invites.ActiveCount,
                 _ctx.Relay.RelayedBytes,
-                networks);
+                networks,
+                _ctx.NatInfo.Current);
         }
     }
 
@@ -932,7 +949,8 @@ public sealed class MeshNode : IDisposable
             peer.AppVersion,
             ProtocolInfo.Compare(peer.ProtocolVersion, peer.ProtocolMinCompatible),
             role,
-            dnsName);
+            dnsName,
+            peer.Nat);
     }
 
     private void MaintenanceLoop()
@@ -953,6 +971,7 @@ public sealed class MeshNode : IDisposable
                     _ctx.Invites.Tick(now);
                     _ctx.Joins.Tick(now);
                     _ctx.Reconnects.Tick(now);
+                    _ctx.NatInfo.Tick(now);
                     _ctx.Sessions.Tick(now);
                     _ctx.Shares.Tick(now);
                     if (_ctx.ConfigDirty && now - _lastSave >= _ctx.Timings.SaveDebounceMs)

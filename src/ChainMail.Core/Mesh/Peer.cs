@@ -226,6 +226,9 @@ internal sealed class Peer
 
     /// <summary>The devices this member shares with the network, as it last said.</summary>
     public IReadOnlyList<Sharing.SharedDeviceInfo> Shares { get; set; } = [];
+
+    /// <summary>How the member says their router behaves (0.6 and later); unknown otherwise.</summary>
+    public Nat.NatBehavior Nat { get; set; }
     public long LastPunchResetAt { get; set; }
     public long RelaySelectedAt { get; set; }
     public PathKind LastReportedPath { get; set; } = PathKind.None;

@@ -55,4 +55,7 @@ internal enum MessageKind : byte
 
     /// <summary>The devices a member shares with the network (protocol 4).</summary>
     Shares = 0x13,
+
+    /// <summary>How the sender's router looks to behave (<see cref="Nat.NatBehavior"/>), for the connection check. Ignored by older versions.</summary>
+    NatInfo = 0x14,
 }

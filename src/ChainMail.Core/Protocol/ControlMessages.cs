@@ -281,6 +281,18 @@ internal static class ControlMessages
     /// <summary>The longest chat message, in UTF-8 bytes.</summary>
     public const int MaxChatBytes = 1000;
 
+    public static int WriteNatInfo(Span<byte> destination, Nat.NatBehavior behavior)
+    {
+        var w = new SpanWriter(destination);
+        w.U8((byte)MessageKind.NatInfo);
+        w.U8((byte)behavior);
+        return w.Position;
+    }
+
+    /// <summary>Reads a NatInfo body; values this version doesn't know read as unknown. Extra bytes are left for later versions.</summary>
+    public static Nat.NatBehavior ReadNatInfo(ReadOnlySpan<byte> body) =>
+        body.Length >= 1 && body[0] <= (byte)Nat.NatBehavior.Symmetric ? (Nat.NatBehavior)body[0] : Nat.NatBehavior.Unknown;
+
     public static int WriteChat(Span<byte> destination, string text)
     {
         var w = new SpanWriter(destination);

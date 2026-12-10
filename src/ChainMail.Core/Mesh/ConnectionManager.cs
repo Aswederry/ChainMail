@@ -116,6 +116,7 @@ internal sealed class ConnectionManager(MeshContext ctx)
         {
             ctx.Gossip.OnPeerConnected(peer);
             ctx.Shares.SendTo(peer);
+            ctx.NatInfo.SendTo(peer);
         }
 
         ctx.Paths.OnPeerConnected(peer, now);

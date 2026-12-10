@@ -27,7 +27,8 @@ public sealed record MemberSnapshot(
     string? AppVersion = null,
     VersionMatch VersionMatch = VersionMatch.Unknown,
     MemberRole Role = MemberRole.Member,
-    string? DnsName = null);
+    string? DnsName = null,
+    Nat.NatBehavior Nat = Nat.NatBehavior.Unknown);
 
 /// <param name="MyRole">This computer's role. In a network from before 0.4 without a policy, everyone is an admin.</param>
 /// <param name="Overlap">A local network of this PC that shares addresses with this network's range, if any.</param>
@@ -81,6 +82,12 @@ public sealed record ChatMessage(NetworkId Network, NodeId From, string Name, st
 /// <summary>What happened to a chat message: how many members it went to, and who can't receive chat.</summary>
 public sealed record ChatSendResult(int Sent, IReadOnlyList<(NodeId Id, string Name)> TooOld);
 
+/// <summary>The result of a connection check the user asked for.</summary>
+/// <param name="StunAnswers">How many STUN servers answered; 0 means none could be reached.</param>
+/// <param name="PublicEndpoint">Where the internet sees this computer, if a server answered.</param>
+/// <param name="UdpPort">The local UDP port ChainMail listens on.</param>
+public sealed record ConnectionCheck(int StunAnswers, string? PublicEndpoint, Nat.NatBehavior Nat, int UdpPort);
+
 public sealed record NodeSnapshot(
     NodeId Id,
     string DisplayName,
@@ -90,4 +97,5 @@ public sealed record NodeSnapshot(
     bool LooksSymmetricNat,
     int OpenInvites,
     long RelayedBytes,
-    IReadOnlyList<NetworkSnapshot> Networks);
+    IReadOnlyList<NetworkSnapshot> Networks,
+    Nat.NatBehavior Nat = Nat.NatBehavior.Unknown);
