@@ -58,6 +58,7 @@ internal static class MemberActions
             UseShellExecute = false,
             Arguments = $"\\\\{address}",
         };
+        Log.Info(Loc.F(Strings.Member_BrowseOpened, address));
         Run(start, Strings.Member_Browse);
     }
 

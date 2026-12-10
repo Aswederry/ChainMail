@@ -103,7 +103,7 @@
     <value>Ping</value>
   </data>
   <data name="Member_Browse" xml:space="preserve">
-    <value>Browse shared folders</value>
+    <value>Open their Windows shared folders</value>
   </data>
   <data name="Settings_Title" xml:space="preserve">
     <value>Settings</value>
@@ -1170,5 +1170,17 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
   <data name="Reconnect_OtherNetwork" xml:space="preserve">
     <value>This reconnect code is for “{0}”. It can be entered in Join a network.</value>
     <comment>{0} is a network name.</comment>
+  </data>
+  <data name="Member_BrowseOpened" xml:space="preserve">
+    <value>Opening the Windows shared folders of {0} in File Explorer.</value>
+    <comment>{0} is an address such as 10.70.1.2.</comment>
+  </data>
+  <data name="Settings_ReportLinkCopied" xml:space="preserve">
+    <value>The browser could not be opened. The link to the report form was copied; it can be pasted into a browser: {0}</value>
+    <comment>{0} is a web address.</comment>
+  </data>
+  <data name="Settings_ReportLinkShown" xml:space="preserve">
+    <value>The browser could not be opened. The report form is at {0}</value>
+    <comment>{0} is a web address.</comment>
   </data>
 </root>

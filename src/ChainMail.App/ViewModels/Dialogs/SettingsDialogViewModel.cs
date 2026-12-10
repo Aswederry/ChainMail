@@ -343,23 +343,20 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
     internal static readonly string ReportProblemUrl = $"https://github.com/{Services.Updates.UpdateService.Repository}/issues/new?template=problem.yml";
 
     /// <summary>
-    /// Opens the GitHub issue form in the user's browser. Explorer hands the link to the signed-in user's shell,
-    /// so the browser doesn't start with ChainMail's administrator rights.
+    /// Opens the GitHub issue form in the user's browser, started without ChainMail's administrator rights.
+    /// If that isn't possible, copies the link instead.
     /// </summary>
     [RelayCommand]
-    private void ReportProblem()
+    private async Task ReportProblem()
     {
-        try
+        if (Services.Shell.UnelevatedLauncher.OpenUrl(ReportProblemUrl))
         {
-            string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-            var psi = new ProcessStartInfo(explorer) { UseShellExecute = false };
-            psi.ArgumentList.Add(ReportProblemUrl);
-            Process.Start(psi)?.Dispose();
+            return;
         }
-        catch (Exception ex)
-        {
-            Error = ex.Message;
-        }
+
+        DiagnosticsStatus = await Owner.CopyAsync(ReportProblemUrl)
+            ? Loc.F(Strings.Settings_ReportLinkCopied, ReportProblemUrl)
+            : Loc.F(Strings.Settings_ReportLinkShown, ReportProblemUrl);
     }
 
     [RelayCommand]

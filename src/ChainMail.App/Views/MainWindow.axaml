@@ -237,11 +237,11 @@
                               </StackPanel>
                               <SelectableTextBlock Grid.Column="2" Text="{Binding VirtualIp}" FontFamily="{StaticResource CmMonoFont}" VerticalAlignment="Center" ToolTip.Tip="{Binding DnsName}" />
                               <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="1">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasPathText}">
                                   <TextBlock Text="{Binding PathText}" Classes="muted small" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                   <c:SecretText Secret="{Binding PublicEndpoint}" IsVisible="{Binding HasPublicEndpoint}" FontSize="12" />
                                 </StackPanel>
-                                <TextBlock Text="{Binding TrafficText}" Classes="muted small" />
+                                <TextBlock Text="{Binding TrafficText}" Classes="muted small" IsVisible="{Binding HasTrafficText}" />
                               </StackPanel>
                               <TextBlock Grid.Column="4" Text="{Binding LatencyText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                             </Grid>

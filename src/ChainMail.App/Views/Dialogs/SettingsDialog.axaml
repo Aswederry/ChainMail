@@ -122,9 +122,9 @@
         <StackPanel Orientation="Horizontal" Spacing="10">
           <Button Content="{x:Static r:Strings.Settings_SaveDiagnostics}" Command="{Binding SaveDiagnosticsCommand}" />
           <Button Content="{x:Static r:Strings.Settings_ReportProblem}" Command="{Binding ReportProblemCommand}" />
-          <TextBlock VerticalAlignment="Center" Classes="success small" Text="{Binding DiagnosticsStatus}"
-                     IsVisible="{Binding DiagnosticsStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </StackPanel>
+        <SelectableTextBlock Classes="success small" TextWrapping="Wrap" Text="{Binding DiagnosticsStatus}"
+                             IsVisible="{Binding DiagnosticsStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
         <TextBlock Classes="muted small" TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_DiagnosticsNote}" />
 
         <StackPanel Spacing="2" Margin="0,8,0,0">

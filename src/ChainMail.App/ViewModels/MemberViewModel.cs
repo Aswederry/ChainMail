@@ -102,8 +102,12 @@ public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>>
     [ObservableProperty]
     private IBrush _statusBrush = OfflineBrush;
 
+    /// <summary>How the member is reached (direct, through whom); empty while they're offline, as the status says so.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPathText))]
     private string _pathText = "";
+
+    public bool HasPathText => PathText.Length > 0;
 
     /// <summary>Their public address on a direct internet path; shown only when clicked.</summary>
     [ObservableProperty]
@@ -121,7 +125,15 @@ public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>>
     private bool _versionNoteIsProblem;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTrafficText))]
     private string _trafficText = "";
+
+    public bool HasTrafficText => TrafficText.Length > 0;
+
+    /// <summary>Whether the member can be reached now: opening their shared folders only makes sense then.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(BrowseCommand))]
+    private bool _isReachable;
 
     private bool _hasLatency;
     private int _lastRttMs;
@@ -145,7 +157,8 @@ public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>>
         VirtualIp = member.VirtualIp;
         DnsName = member.DnsName;
         PublicEndpoint = member.PublicEndpoint;
-        PathText = member.PublicEndpoint is not null ? Strings.Member_PathDirect : member.PathDescription;
+        IsReachable = member.Status is PeerStatus.Direct or PeerStatus.Relayed;
+        PathText = !IsReachable ? "" : member.PublicEndpoint is not null ? Strings.Member_PathDirect : member.PathDescription;
         if (_lastStatus != member.Status || _lastAppVersion != member.AppVersion || _lastVersionMatch != member.VersionMatch)
         {
             _lastStatus = member.Status;
@@ -214,6 +227,10 @@ public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>>
     [RelayCommand]
     private void Ping() => MemberActions.Ping(VirtualIp);
 
-    [RelayCommand]
+    /// <summary>
+    /// Windows file sharing on the member's computer (\\address), unrelated to ChainMail's shared devices.
+    /// Disabled while they're offline, where File Explorer would wait a long time with no answer.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(IsReachable))]
     private void Browse() => MemberActions.Browse(VirtualIp);
 }
