@@ -16,7 +16,7 @@
 
 Each computer that joins a ChainMail network receives a virtual network adapter with a private address in the `10.0.0.0/8` range. Applications on that computer see the other members of the network as machines on the same LAN and can reach them at those addresses. ChainMail also forwards UDP broadcast and multicast traffic, which many games use to discover sessions on a local network; for example, Minecraft's list of "LAN worlds" works between members as it would on a physical LAN.
 
-The program is distributed as a single self-contained executable of about 24 MB. It requires administrator rights, because creating the virtual adapter is a privileged operation.
+The program is distributed as a single self-contained executable of about 25 MB. It requires administrator rights, because creating the virtual adapter is a privileged operation.
 
 ## Usage
 
@@ -24,7 +24,7 @@ A network is created by one of its future members. To admit another person, an e
 
 Members who join later are introduced to the rest of the network automatically, so each newcomer needs to exchange codes with only one existing member.
 
-Members find each other again on their own after a restart, using the addresses they last knew. If the internet addresses of every member changed while they were apart, for example because their routers were restarted, they may no longer be able to find one another; a network in this state shows a notice after a few minutes. Any member can then create a reconnect code from the network's Reconnect button and send it to another member, who enters it where invite codes are entered. Reconnect codes work like invite codes, including the reply in the other direction when needed, but they admit no one: they are accepted only by members of the same network and only tell them where the sender can be reached. Once two members are connected again, the others usually follow automatically.
+Members find each other again on their own after a restart, using the addresses they last knew; a computer also keeps telling the others its last known public address for up to a day after a restart, until it learns the current one. If the internet addresses of every member changed while they were apart, for example because their routers were restarted, they may no longer be able to find one another; a network in this state shows a notice after a few minutes. Any member can then create a reconnect code from the network's Reconnect button and send it to another member, who enters it where invite codes are entered. Reconnect codes work like invite codes, including the reply in the other direction when needed, but they admit no one: they are accepted only by members of the same network and only tell them where the sender can be reached. Once two members are connected again, the others usually follow automatically.
 
 ### Names
 
@@ -50,9 +50,9 @@ When members come online or go offline, ChainMail shows a Windows notification, 
 
 ### Troubleshooting
 
-Each member's menu offers a connection check, which explains whether that member is connected directly, through another member or not at all, and the likely reason. It describes in particular routers that use a different public port for every destination (symmetric NAT), which prevent some direct connections. Members running version 0.6 or later tell each other how their routers behave in this respect, without sharing any address. The check can also ask the STUN servers how they see the computer.
+Each member's menu offers a connection check, which explains whether that member is connected directly, through another member or not at all, and the likely reason. It describes in particular routers that use a different public port for every destination (symmetric NAT), which prevent some direct connections. The check can also ask the STUN servers how they see the computer. Members running version 0.6 or later tell each other how their routers behave in this respect, as last observed by the STUN servers, without sharing any address.
 
-Settings can save a diagnostics file describing ChainMail's state, its networks and its recent activity, to be sent when asking for help. Member and network names in it are replaced by labels such as "Member 2", and public internet addresses, identifiers, `.chainmail` names and codes are removed. The file is only saved where the user chooses. Problems are reported as issues on the project's GitHub page; the Report a problem button in Settings opens the report form, to which the file can be attached.
+Settings can save a diagnostics file describing ChainMail's state, its networks and its recent activity, to be sent when asking for help. Member and network names in it are replaced by labels such as "Member 2", including the names of members who have left and earlier names, and public internet addresses, identifiers, `.chainmail` names, codes and the Windows user name are removed. The file is only saved where the user chooses. Problems are reported as issues on the project's GitHub page; the Report a problem button in Settings opens the report form in the browser, to which the file can be attached.
 
 To limit accidental disclosure, for example during screen sharing or streaming, public IP addresses are hidden in the interface until clicked. This applies to the user's own address, the addresses of other members, and addresses in the activity log.
 
@@ -72,7 +72,7 @@ ChainMail is designed to operate without infrastructure of its own. The function
 
 ### Discovery and connection
 
-Invite and reply codes take the place of a matchmaking server. Each code contains the sender's public key, the network addresses at which the sender can be reached, and a single-use secret. Reconnect codes contain the network's identifier, the sender's identifier and addresses, and an expiry time, and are authenticated with the network key.
+Invite and reply codes take the place of a matchmaking server. Each code contains the sender's public key, the network addresses at which the sender can be reached, and a single-use secret. Reconnect codes contain the network's identifier, the sender's identifier and addresses, and an expiry time; they are signed with the sender's own key, so that no one can create one in another member's name, and authenticated with the network key.
 
 Most home internet connections sit behind network address translation (NAT), which ordinarily prevents incoming connections. ChainMail establishes direct connections through NAT by UDP hole punching: both computers send packets to one another at the same time, causing each router to accept the other's traffic as replies. Universal Plug and Play (UPnP) and other mechanisms that alter router configuration are not used.
 
