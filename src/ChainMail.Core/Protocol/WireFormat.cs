@@ -64,4 +64,10 @@ internal enum MessageKind : byte
     /// (protocol 5). Sent instead of <see cref="Neighbors"/> to members who understand it.
     /// </summary>
     NeighborLatency = 0x15,
+
+    /// <summary>
+    /// A fingerprint of the member records and network rules the sender has (protocol 5), sent instead of the
+    /// whole list when nothing changed. A member whose fingerprint differs answers with its full list.
+    /// </summary>
+    RosterDigest = 0x16,
 }

@@ -80,7 +80,7 @@ To learn its public address, a computer queries public STUN servers (by default 
 
 ### Mesh and relaying
 
-Once connected, members exchange signed membership records and the addresses at which each member can be reached, a process known as gossip. This allows every member to find and connect to every other member without further codes.
+Once connected, members exchange signed membership records and the addresses at which each member can be reached, a process known as gossip. This allows every member to find and connect to every other member without further codes. Members that already hold the same records exchange only a short fingerprint of them, and the full records only when the fingerprints differ.
 
 When two members cannot establish a direct connection, their traffic is relayed through a third member that both can reach. Members tell each other their latency to the members they are directly connected to, and the relay with the lowest latency over the whole route is chosen; a faster one replaces it only when it is clearly faster, so that the route does not change back and forth. Relayed traffic remains end-to-end encrypted between the two members, and ChainMail continues to attempt a direct connection in the background.
 

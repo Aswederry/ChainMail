@@ -408,6 +408,32 @@ internal static class ControlMessages
         return r.Ok && r.Remaining == 0 ? result : null;
     }
 
+    public const int RosterDigestSize = 16;
+
+    /// <summary>The fingerprint of what the sender knows; <paramref name="wantYours"/> asks for the full list back.</summary>
+    public static int WriteRosterDigest(Span<byte> destination, ReadOnlySpan<byte> digest, bool wantYours)
+    {
+        var w = new SpanWriter(destination[..WireFormat.MaxControlMessage]);
+        w.U8((byte)MessageKind.RosterDigest);
+        w.U8(wantYours ? (byte)1 : (byte)0);
+        w.Bytes(digest[..RosterDigestSize]);
+        return w.Position;
+    }
+
+    public static bool TryReadRosterDigest(ReadOnlySpan<byte> body, out bool wantYours, out ReadOnlySpan<byte> digest)
+    {
+        wantYours = false;
+        digest = default;
+        if (body.Length != 1 + RosterDigestSize)
+        {
+            return false;
+        }
+
+        wantYours = (body[0] & 1) != 0;
+        digest = body[1..];
+        return true;
+    }
+
     /// <summary>Unknown ping in a <see cref="MessageKind.NeighborLatency"/> entry.</summary>
     public const ushort UnknownRtt = ushort.MaxValue;
 

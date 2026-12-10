@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
 using ChainMail.Core.Resources;
 using ChainMail.Core.Buffers;
 using ChainMail.Core.Diagnostics;
@@ -36,6 +38,7 @@ internal sealed class GossipService(MeshContext ctx)
         if (now >= _nextRoster)
         {
             _nextRoster = now + T.GossipIntervalMs;
+            Span<byte> digest = stackalloc byte[ControlMessages.RosterDigestSize];
             foreach (MeshNetwork network in ctx.Networks.Values)
             {
                 if (network.IsJoining || network.Peers.Count == 0)
@@ -51,11 +54,19 @@ internal sealed class GossipService(MeshContext ctx)
                         if (!built)
                         {
                             network.FillAllRecords(_rosterScratch);
+                            ComputeDigest(network, _rosterScratch, digest);
                             built = true;
                         }
 
-                        SendRecords(peer, _rosterScratch);
-                        ctx.Policies.SendTo(peer);
+                        if (peer.ProtocolVersion >= RosterDigestProtocol)
+                        {
+                            // Usually all that's needed: members that know the same answer nothing.
+                            SendDigest(peer, digest, wantYours: false);
+                        }
+                        else
+                        {
+                            SendFull(peer, _rosterScratch, now);
+                        }
                     }
                 }
             }
@@ -252,7 +263,97 @@ internal sealed class GossipService(MeshContext ctx)
         {
             peer.Network.FillAllRecords(_rosterScratch);
             SendRecords(peer, _rosterScratch);
+            peer.LastFullRosterAt = MeshContext.Now;
         }
+    }
+
+    /// <summary>First protocol that understands <see cref="MessageKind.RosterDigest"/>.</summary>
+    public const ushort RosterDigestProtocol = 5;
+
+    /// <summary>
+    /// A member's fingerprint of the network's records and rules. If ours differs, it gets our full list and
+    /// rules, and (unless it asked for them) is asked for its own, so both end up with everything.
+    /// </summary>
+    public void OnRosterDigest(Peer from, ReadOnlySpan<byte> body)
+    {
+        if (!ControlMessages.TryReadRosterDigest(body, out bool wantYours, out ReadOnlySpan<byte> theirs))
+        {
+            return;
+        }
+
+        MeshNetwork network = from.Network;
+        network.FillAllRecords(_rosterScratch);
+        Span<byte> ours = stackalloc byte[ControlMessages.RosterDigestSize];
+        ComputeDigest(network, _rosterScratch, ours);
+        bool differs = !ours.SequenceEqual(theirs);
+        if (!differs && !wantYours)
+        {
+            return;
+        }
+
+        long now = MeshContext.Now;
+        if (now - from.LastFullRosterAt < FullRosterMinIntervalMs)
+        {
+            return; // sent very recently; the next round catches anything left
+        }
+
+        SendFull(from, _rosterScratch, now);
+        if (differs && !wantYours)
+        {
+            SendDigest(from, ours, wantYours: true);
+        }
+    }
+
+    /// <summary>Shortest time between two full lists to one member, whatever it asks.</summary>
+    private const long FullRosterMinIntervalMs = 1_000;
+
+    /// <summary>How many full lists this node has sent in place of a fingerprint (for tests).</summary>
+    internal int FullRostersSent { get; private set; }
+
+    private void SendFull(Peer peer, List<MemberRecord> records, long now)
+    {
+        FullRostersSent++;
+        SendRecords(peer, records);
+        ctx.Policies.SendTo(peer);
+        peer.LastFullRosterAt = now;
+    }
+
+    private void SendDigest(Peer peer, ReadOnlySpan<byte> digest, bool wantYours)
+    {
+        Span<byte> buffer = Scratch.Build;
+        int length = ControlMessages.WriteRosterDigest(buffer, digest, wantYours);
+        ctx.Sender.Send(peer, buffer[..length]);
+    }
+
+    /// <summary>
+    /// A fingerprint of every record (by member and version; a record's contents change only with its version)
+    /// and of the current network rules. Members holding the same records and rules compute the same value.
+    /// </summary>
+    internal static void ComputeDigest(MeshNetwork network, List<MemberRecord> records, Span<byte> destination)
+    {
+        records.Sort(static (a, b) => a.Id.CompareTo(b.Id) is var byId and not 0 ? byId : a.Version.CompareTo(b.Version));
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData("ChainMail-RosterDigest-v1"u8);
+        Span<byte> entry = stackalloc byte[NodeId.Size + 8];
+        network.Id.Write(entry);
+        hash.AppendData(entry[..NetworkId.Size]);
+        foreach (MemberRecord record in records)
+        {
+            record.Id.Write(entry);
+            BinaryPrimitives.WriteUInt64LittleEndian(entry[NodeId.Size..], record.Version);
+            hash.AppendData(entry);
+        }
+
+        if (network.Policy is { } policy)
+        {
+            BinaryPrimitives.WriteUInt64LittleEndian(entry, policy.Version);
+            hash.AppendData(entry[..8]);
+            hash.AppendData(policy.Signature);
+        }
+
+        Span<byte> full = stackalloc byte[32];
+        hash.GetHashAndReset(full);
+        full[..ControlMessages.RosterDigestSize].CopyTo(destination);
     }
 
     public void OnRoster(Peer from, ReadOnlySpan<byte> body)

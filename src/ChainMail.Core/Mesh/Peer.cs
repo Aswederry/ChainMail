@@ -181,6 +181,9 @@ internal sealed class Peer
     /// <summary>This peer's reported ping to <paramref name="id"/>, or -1 if it didn't say.</summary>
     public int NeighborRttMs(NodeId id) => _neighborRtt is { } known && known.TryGetValue(id, out int rtt) ? rtt : -1;
 
+    /// <summary>When the full member list was last sent to this peer (limits how often a fingerprint can ask for it).</summary>
+    public long LastFullRosterAt { get; set; } = long.MinValue / 2;
+
     public void ClearNeighbors()
     {
         _neighbors?.Clear();

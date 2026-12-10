@@ -109,3 +109,41 @@ public class RelayChoiceTests
         return peer;
     }
 }
+
+/// <summary>What members send each other while nothing changes.</summary>
+public class IdleTrafficTests
+{
+    [Fact]
+    public async Task MembersWhoAgree_SendOnlyAFingerprint_AndChangesStillSpread()
+    {
+        using var alex = new TestNode("Alex");
+        using var sam = new TestNode("Sam");
+        using var kim = new TestNode("Kim");
+        NetworkId net = alex.Node.CreateNetwork("LAN party");
+        await TestMesh.InviteAsync(alex, net, sam);
+        await TestMesh.InviteAsync(alex, net, kim);
+        await TestMesh.WaitUntil(
+            () => sam.IsConnectedTo(net, kim) && kim.Member(net, sam) is { Name: "Sam" } && sam.Member(net, kim) is { Name: "Kim" },
+            "everyone knows everyone", 15_000);
+        await Task.Delay(2500); // let the first exchanges settle
+
+        int[] before = [FullSent(alex), FullSent(sam), FullSent(kim)];
+        await Task.Delay(3500); // several gossip rounds with the test timings
+        int[] after = [FullSent(alex), FullSent(sam), FullSent(kim)];
+        Assert.Equal(before, after);
+
+        // A change still reaches everyone through the fingerprints.
+        sam.Node.UpdateSettings(sam.Node.GetSettings() with { DisplayName = "Samantha" });
+        await TestMesh.WaitUntil(
+            () => alex.Member(net, sam) is { Name: "Samantha" } && kim.Member(net, sam) is { Name: "Samantha" },
+            "the new name spread");
+    }
+
+    private static int FullSent(TestNode node)
+    {
+        lock (node.Node.Context.Sync)
+        {
+            return node.Node.Context.Gossip.FullRostersSent;
+        }
+    }
+}

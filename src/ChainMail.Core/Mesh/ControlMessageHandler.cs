@@ -94,6 +94,13 @@ internal sealed class ControlMessageHandler(MeshContext ctx)
                     }
 
                     break;
+                case MessageKind.RosterDigest:
+                    if (!peer.Network.IsJoining)
+                    {
+                        ctx.Gossip.OnRosterDigest(peer, body);
+                    }
+
+                    break;
                 case MessageKind.NeighborLatency:
                     if (!peer.Network.IsJoining)
                     {
