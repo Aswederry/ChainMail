@@ -52,7 +52,7 @@ When members come online or go offline, ChainMail shows a Windows notification, 
 
 Each member's menu offers a connection check, which explains whether that member is connected directly, through another member or not at all, and the likely reason. It describes in particular routers that use a different public port for every destination (symmetric NAT), which prevent some direct connections. Members running version 0.6 or later tell each other how their routers behave in this respect, without sharing any address. The check can also ask the STUN servers how they see the computer.
 
-Settings can save a diagnostics file describing ChainMail's state, its networks and its recent activity, to be sent when asking for help. Member and network names in it are replaced by labels such as "Member 2", and public internet addresses, identifiers, `.chainmail` names and codes are removed. The file is only saved where the user chooses.
+Settings can save a diagnostics file describing ChainMail's state, its networks and its recent activity, to be sent when asking for help. Member and network names in it are replaced by labels such as "Member 2", and public internet addresses, identifiers, `.chainmail` names and codes are removed. The file is only saved where the user chooses. Problems are reported as issues on the project's GitHub page; the Report a problem button in Settings opens the report form, to which the file can be attached.
 
 To limit accidental disclosure, for example during screen sharing or streaming, public IP addresses are hidden in the interface until clicked. This applies to the user's own address, the addresses of other members, and addresses in the activity log.
 

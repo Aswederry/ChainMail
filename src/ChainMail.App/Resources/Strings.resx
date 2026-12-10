@@ -1155,13 +1155,16 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
     <value>Save diagnostics file…</value>
   </data>
   <data name="Settings_DiagnosticsNote" xml:space="preserve">
-    <value>A text file describing ChainMail’s state, its networks and its recent log, to send when asking for help. Names are replaced by labels such as “Member 2”, and internet addresses, ids and codes are removed. The file is only saved where it is chosen; nothing is sent.</value>
+    <value>To report a problem: save a diagnostics file, select Report a problem to open the report form on GitHub, describe what happened, and attach the file by dragging it into the description box. A free GitHub account is needed. The file describes ChainMail’s state, its networks and its recent log; names in it are replaced by labels such as “Member 2”, and internet addresses, ids and codes are removed. Nothing is sent until the report is submitted.</value>
   </data>
   <data name="Settings_DiagnosticsSaved" xml:space="preserve">
-    <value>Saved as {0}.</value>
+    <value>Saved as {0}. It can now be attached to a report.</value>
     <comment>{0} is a file name.</comment>
   </data>
   <data name="Settings_TextFiles" xml:space="preserve">
     <value>Text files</value>
+  </data>
+  <data name="Settings_ReportProblem" xml:space="preserve">
+    <value>Report a problem</value>
   </data>
 </root>

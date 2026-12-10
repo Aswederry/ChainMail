@@ -1,0 +1,37 @@
+name: Report a problem
+description: Something in ChainMail doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a problem. A diagnostics file helps a lot: in ChainMail, open **Settings**, select **Save diagnostics file…**, and attach the file below. Names in it are replaced by labels such as "Member 2", and internet addresses, ids and codes are removed, but it is worth a look before attaching.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, and what ChainMail did. Error messages can be copied as they appear.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What was expected
+    validations:
+      required: false
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: Drag the file saved from Settings into this box.
+      placeholder: ChainMail-diagnostics-….txt
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: ChainMail version
+      description: Shown in Settings, under Updates. The diagnostics file includes it too.
+      placeholder: "0.6.0"
+    validations:
+      required: false

@@ -25,7 +25,7 @@ internal sealed class UpdateService : IDisposable
     /// <summary>Passed (with the old copy's process ID) to the copy started by an update or install.</summary>
     public const string UpdatedArgument = "--updated";
 
-    private const string Repository = "Aswederry/ChainMail";
+    internal const string Repository = "Aswederry/ChainMail";
     private static readonly Uri LatestRelease = new($"https://api.github.com/repos/{Repository}/releases/latest");
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(15);
