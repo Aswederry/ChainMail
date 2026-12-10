@@ -1,6 +1,7 @@
 using ChainMail.App.Resources;
 using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Mesh;
+using ChainMail.Core.Model;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -13,6 +14,7 @@ namespace ChainMail.App.ViewModels.Dialogs;
 public sealed partial class ReconnectDialogViewModel : DialogViewModel, IDisposable
 {
     private readonly NetworkViewModel _network;
+    private readonly HashSet<NodeId> _reachableAtStart;
     private readonly CancellationTokenSource _cts = new();
     private ReconnectHandle? _handle;
     private bool _disposed;
@@ -51,6 +53,12 @@ public sealed partial class ReconnectDialogViewModel : DialogViewModel, IDisposa
         : base(owner)
     {
         _network = network;
+
+        // Members already connected don't count as "back": the code is for the ones who aren't.
+        _reachableAtStart = owner.GetSnapshot().Networks.FirstOrDefault(n => n.Id == network.Id)?.Members
+            .Where(m => m.Status is PeerStatus.Direct or PeerStatus.Relayed)
+            .Select(m => m.Id)
+            .ToHashSet() ?? [];
         _ = CreateAsync();
     }
 
@@ -58,20 +66,21 @@ public sealed partial class ReconnectDialogViewModel : DialogViewModel, IDisposa
 
     public bool HasCode => !IsCreating && !string.IsNullOrEmpty(Code);
 
-    public bool CanConnect => HasCode && !IsConnecting && !IsDone;
+    /// <summary>Stays available after one member is back, for the code of another.</summary>
+    public bool CanConnect => HasCode && !IsConnecting;
 
     public bool HasError => Error is not null;
 
     public override void OnRefresh(NodeSnapshot snapshot)
     {
-        // Someone used our code (or we used theirs): any member reachable means the network is back.
+        // Someone used our code (or we used theirs): a member who wasn't reachable when the window opened is back.
         if (IsDone || !Owner.IsOn)
         {
             return;
         }
 
         MemberSnapshot? member = snapshot.Networks.FirstOrDefault(n => n.Id == _network.Id)?.Members
-            .FirstOrDefault(m => m.Status is PeerStatus.Direct or PeerStatus.Relayed);
+            .FirstOrDefault(m => m.Status is PeerStatus.Direct or PeerStatus.Relayed && !_reachableAtStart.Contains(m.Id));
         if (member is not null)
         {
             IsConnecting = false;
@@ -161,12 +170,31 @@ public sealed partial class ReconnectDialogViewModel : DialogViewModel, IDisposa
                 return;
             }
 
+            if (handle.NetworkId != _network.Id)
+            {
+                handle.Cancel();
+                IsConnecting = false;
+                Error = Loc.F(Strings.Reconnect_OtherNetwork, handle.NetworkName);
+                return;
+            }
+
             _handle?.Cancel();
             _handle = handle;
             Status = Loc.F(Strings.Reconnect_Connecting, handle.MemberName);
-            if (!await handle.Completion && !_disposed && !IsDone)
+            bool connected = await handle.Completion;
+            if (_disposed)
             {
-                IsConnecting = false;
+                return;
+            }
+
+            IsConnecting = false;
+            if (connected)
+            {
+                IsDone = true;
+                Status = Loc.F(Strings.Reconnect_Done, handle.MemberName);
+            }
+            else
+            {
                 Error = Loc.F(Strings.Reconnect_NotReached, handle.MemberName);
             }
         }

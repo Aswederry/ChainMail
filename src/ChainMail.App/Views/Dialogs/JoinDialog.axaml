@@ -20,7 +20,7 @@
         <TextBox Classes="code" Text="{Binding ReplyCode}" IsReadOnly="True" Height="64" />
         <Button Grid.Column="1" Content="{Binding CopyLabel}" Command="{Binding CopyCommand}" VerticalAlignment="Top" Margin="8,0,0,0" MinWidth="76" />
       </Grid>
-      <StackPanel Orientation="Horizontal" Spacing="10">
+      <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsWaiting}">
         <ProgressBar IsIndeterminate="True" Width="70" VerticalAlignment="Center" />
         <TextBlock Text="{x:Static r:Strings.Join_Waiting}" Classes="muted" VerticalAlignment="Center" />
       </StackPanel>

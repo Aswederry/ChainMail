@@ -46,6 +46,11 @@ public sealed partial class NetworkViewModel(
         }
 
         _canAct = canAct;
+        if (canAct)
+        {
+            _lastReachable = Environment.TickCount64; // just switched on: give members time to connect
+        }
+
         NotifyCanShare();
         foreach (DeviceViewModel device in Devices)
         {
@@ -158,7 +163,11 @@ public sealed partial class NetworkViewModel(
     private const long StuckAfterMs = 3 * 60_000;
 
     private long _lastReachable = Environment.TickCount64;
+    private long _lastStuckUpdate = Environment.TickCount64;
     private bool _isStuck;
+
+    /// <summary>A gap this long between updates means nobody was watching (hidden window, sleep): start counting again.</summary>
+    private const long UpdateGapMs = 10_000;
 
     /// <summary>
     /// The network has members but none has been reachable for a few minutes while it was on: perhaps
@@ -169,10 +178,13 @@ public sealed partial class NetworkViewModel(
     private void UpdateStuck(NetworkSnapshot snapshot, int online)
     {
         long now = Environment.TickCount64;
-        if (online > 0 || !snapshot.IsOn || !_canAct || snapshot.IsJoining || snapshot.Members.Count == 0)
+        if (online > 0 || !snapshot.IsOn || !_canAct || snapshot.IsJoining || snapshot.Members.Count == 0 ||
+            now - _lastStuckUpdate > UpdateGapMs)
         {
             _lastReachable = now;
         }
+
+        _lastStuckUpdate = now;
 
         bool stuck = now - _lastReachable >= StuckAfterMs;
         if (stuck != _isStuck)

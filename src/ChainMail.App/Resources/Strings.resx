@@ -1167,4 +1167,8 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
   <data name="Settings_ReportProblem" xml:space="preserve">
     <value>Report a problem</value>
   </data>
+  <data name="Reconnect_OtherNetwork" xml:space="preserve">
+    <value>This reconnect code is for “{0}”. It can be entered in Join a network.</value>
+    <comment>{0} is a network name.</comment>
+  </data>
 </root>

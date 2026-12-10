@@ -39,6 +39,10 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
     [ObservableProperty]
     private string _doneHint = Strings.Join_DoneHint;
 
+    /// <summary>False once a reconnect attempt gave up: no spinner, though the member may still use our code.</summary>
+    [ObservableProperty]
+    private bool _isWaiting = true;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
     private string? _error;
@@ -176,8 +180,28 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
         }
         else
         {
-            // Our code stays on screen: the other member can still paste it.
+            // Our code stays on screen: the other member can still paste it, which OnRefresh notices.
+            IsWaiting = false;
             Error = Loc.F(Strings.Reconnect_NotReached, handle.MemberName);
+        }
+    }
+
+    public override void OnRefresh(NodeSnapshot snapshot)
+    {
+        if (_closed || Step != 1 || _reconnect is not { } handle || !handle.Completion.IsCompleted)
+        {
+            return;
+        }
+
+        bool back = snapshot.Networks.FirstOrDefault(n => n.Id == handle.NetworkId)?.Members
+            .Any(m => m.Id == handle.MemberId && m.Status is PeerStatus.Direct or PeerStatus.Relayed) == true;
+        if (back)
+        {
+            Error = null;
+            Owner.ShowNetwork(handle.NetworkId);
+            DoneText = Loc.F(Strings.Join_Reconnected, handle.MemberName, handle.NetworkName);
+            DoneHint = Strings.Join_ReconnectedHint;
+            Step = 2;
         }
     }
 

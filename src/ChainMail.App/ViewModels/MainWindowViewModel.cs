@@ -310,6 +310,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             SelectedNetwork = Networks[0];
         }
 
+        NotifyNetworkCommandsIfChanged();
+
         bool hasNetworks = Networks.Count > 0;
         if (hasNetworks != _lastHasNetworks)
         {
@@ -318,6 +320,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         Dialog?.OnRefresh(snapshot);
+    }
+
+    private (NetworkViewModel? Network, bool Joining, bool On, bool CanInvite, bool CanShare) _lastCommandState;
+
+    /// <summary>
+    /// Invite, Reconnect and Share a device depend on the selected network's state, which changes in its
+    /// Update without telling the commands (after joining, for instance): re-evaluate them when it does.
+    /// </summary>
+    private void NotifyNetworkCommandsIfChanged()
+    {
+        NetworkViewModel? network = SelectedNetwork;
+        var state = (network, network?.IsJoining ?? false, network?.IsOn ?? false, network?.CanInvite ?? false, network?.CanShare ?? false);
+        if (state != _lastCommandState)
+        {
+            _lastCommandState = state;
+            InviteCommand.NotifyCanExecuteChanged();
+            ReconnectCommand.NotifyCanExecuteChanged();
+            ShareDeviceCommand.NotifyCanExecuteChanged();
+        }
     }
 
     /// <summary>Turns ChainMail on or off and remembers the choice for next time.</summary>

@@ -56,8 +56,16 @@ public sealed partial class ConnectionCheckDialogViewModel : DialogViewModel, ID
 
     public bool HasCheckResult => CheckResult is not null;
 
+    private bool _lastOn;
+
     public override void OnRefresh(NodeSnapshot snapshot)
     {
+        if (_lastOn != Owner.IsOn)
+        {
+            _lastOn = Owner.IsOn;
+            CheckCommand.NotifyCanExecuteChanged();
+        }
+
         NetworkSnapshot? network = snapshot.Networks.FirstOrDefault(n => n.Id == _network.Id);
         MemberSnapshot? member = network?.Members.FirstOrDefault(m => m.Id == _memberId);
         if (network is null || member is null)
