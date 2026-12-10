@@ -38,7 +38,7 @@ A member can share a device on their local network, such as a network storage de
 
 ### Roles
 
-The member who creates a network is its owner. The owner can appoint other members as admins and remove anyone; admins can remove ordinary members and decide whether every member or only admins may invite new ones. A removed member is disconnected and cannot return without a new invite from an admin. Networks created before version 0.4 have no owner: when the first such change is made, every member at that time becomes an admin.
+The member who creates a network is its owner. The owner can appoint other members as admins and remove anyone; admins can remove ordinary members and decide whether every member or only admins may invite new ones. A removed member is disconnected and cannot return without a new invite from an admin. Networks created before version 0.5 have no owner: when the first such change is made, every member at that time becomes an admin.
 
 ### Everyday operation
 
@@ -80,7 +80,7 @@ When two members cannot establish a direct connection, their traffic is relayed 
 
 Connections are established with a handshake modeled on the Noise Protocol Framework, using elliptic-curve cryptography on the NIST P-256 curve and HKDF-SHA256 for key derivation. Traffic is encrypted with AES-256-GCM, and session keys are replaced periodically. Private keys stored on disk are encrypted with the Windows Data Protection API (DPAPI).
 
-Every member holds a shared network key, which is required to connect. Roles and removals are recorded in a network policy whose successive versions are each signed by the owner or an admin of the previous version, so members verify every change in order; a network's identifier is derived from its owner's public key, which prevents others from claiming ownership. Removing a member also replaces the network key. The new key is sent only over existing encrypted connections, while the previous key remains accepted from members who were already known when it was replaced, so that members who were offline at the time can still reconnect and receive it. Members running versions older than 0.4 cannot receive a new key and are disconnected until they update.
+Every member holds a shared network key, which is required to connect. Roles and removals are recorded in a network policy whose successive versions are each signed by the owner or an admin of the previous version, so members verify every change in order; a network's identifier is derived from its owner's public key, which prevents others from claiming ownership. Removing a member also replaces the network key. The new key is sent only over existing encrypted connections, while the previous key remains accepted from members who were already known when it was replaced, so that members who were offline at the time can still reconnect and receive it. Members running versions older than 0.5 cannot receive a new key and are disconnected until they update.
 
 ## Limitations
 
@@ -142,7 +142,7 @@ dotnet run --project tools/ChainMail.ReleaseTool -- backup key.pem  # copies it 
 
 The key is stored in `%AppData%\ChainMail-release`, encrypted with a passphrase that the tool requests each time it signs, and is never part of the repository. Installed copies accept only updates signed with this key, so its loss would prevent them from being updated. Keys created by the first version of the tool use the older `release-key.dpapi` format and can be converted with the `migrate` command.
 
-To publish a release, the version number in `Directory.Build.props` is raised and `.\publish.ps1 -Sign` is run. The four files it places in `dist\release` (`ChainMail-<version>.exe`, `release.json`, `release.json.v2.sig` and `release.json.sig`) are then attached to a GitHub release tagged `v<version>`. `release.json.v2.sig` is the signature checked from version 0.5 on; `release.json.sig` signs the same file in the form that versions up to 0.4 check, so that they can still update. The protocol version in `src/ChainMail.Core/Protocol/ProtocolInfo.cs` is raised whenever the wire format changes, and its minimum compatible version only for changes that break compatibility.
+To publish a release, the version number in `Directory.Build.props` is raised and `.\publish.ps1 -Sign` is run. The four files it places in `dist\release` (`ChainMail-<version>.exe`, `release.json`, `release.json.v2.sig` and `release.json.sig`) are then attached to a GitHub release tagged `v<version>`. `release.json.v2.sig` is the signature checked from version 0.5 on; `release.json.sig` signs the same file in the form that versions before 0.5 check, so that they can still update. The protocol version in `src/ChainMail.Core/Protocol/ProtocolInfo.cs` is raised whenever the wire format changes, and its minimum compatible version only for changes that break compatibility.
 
 ### Source layout
 

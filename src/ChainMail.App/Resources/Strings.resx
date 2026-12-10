@@ -810,7 +810,7 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
     <comment>{0} is a person's name, {1} a network name.</comment>
   </data>
   <data name="Remove_Text" xml:space="preserve">
-    <value>{0} is disconnected and cannot return without a new invite from an admin. The network key is changed at the same time; members whose ChainMail is older than 0.4 are disconnected until they update.</value>
+    <value>{0} is disconnected and cannot return without a new invite from an admin. The network key is changed at the same time; members whose ChainMail is older than 0.5 are disconnected until they update.</value>
     <comment>{0} is a person's name.</comment>
   </data>
   <data name="Remove_Button" xml:space="preserve">
