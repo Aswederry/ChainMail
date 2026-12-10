@@ -88,6 +88,9 @@ internal sealed class MeshContext
     public bool ConfigDirty { get; private set; }
 
     public CandidateGatherer Candidates { get; set; } = null!;
+
+    /// <summary>Copies games' discovery traffic onto the home network; null when ChainMail isn't preferred for it.</summary>
+    public LanMirror? LanMirror { get; init; }
     public ReceiveDispatcher Dispatcher { get; set; } = null!;
     public ControlMessageHandler Control { get; set; } = null!;
     public HandshakeService Handshakes { get; set; } = null!;

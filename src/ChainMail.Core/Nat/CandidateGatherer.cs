@@ -29,6 +29,7 @@ internal sealed class CandidateGatherer : IDisposable
     private readonly CancellationTokenSource _shutdownCts = new();
     private IPv4Endpoint[] _lan = [];
     private LocalNetwork[] _localNetworks = [];
+    private LocalNetwork[] _homeNetworks = [];
     private bool _lanLoaded;
     private long _lanAt;
     private Task<int>? _activeStunTask;
@@ -85,6 +86,13 @@ internal sealed class CandidateGatherer : IDisposable
                 _localNetworks = networks.ToArray();
             }
 
+            // The real home networks: those of the addresses kept above (no virtual or VPN adapters).
+            LocalNetwork[] homes = networks.Where(n => addresses.Contains(n.Address)).ToArray();
+            if (!_homeNetworks.AsSpan().SequenceEqual(homes))
+            {
+                _homeNetworks = homes;
+            }
+
             _lanAt = now;
             _lanLoaded = true;
         }
@@ -92,6 +100,9 @@ internal sealed class CandidateGatherer : IDisposable
 
     /// <summary>Every local network, as of the last refresh (at most 30 seconds old). Never blocks.</summary>
     public IReadOnlyList<LocalNetwork> LocalNetworks => Volatile.Read(ref _localNetworks);
+
+    /// <summary>The home networks this PC is on (not virtual adapters or VPNs), as of the last refresh. Never blocks.</summary>
+    public IReadOnlyList<LocalNetwork> HomeNetworks => Volatile.Read(ref _homeNetworks);
 
     /// <summary>Current candidates from cached data only (never blocks on the network).</summary>
     public IPv4Endpoint[] GetCurrent()

@@ -258,5 +258,7 @@ public readonly record struct LocalNetwork(uint Address, int PrefixLength, strin
 
     public override string ToString() => $"{IPv4.Format(Base)}/{PrefixLength}";
 
+    public static uint MaskFor(int prefix) => Mask(prefix);
+
     private static uint Mask(int prefix) => prefix <= 0 ? 0 : prefix >= 32 ? uint.MaxValue : uint.MaxValue << (32 - prefix);
 }

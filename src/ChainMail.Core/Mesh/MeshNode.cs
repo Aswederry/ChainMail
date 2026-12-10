@@ -60,6 +60,7 @@ public sealed class MeshNode : IDisposable
         {
             DisplayName = _settings.DisplayName,
             StunServers = _settings.StunServers,
+            LanMirror = options.Tunnel is not null && config.PreferAdapterForBroadcast ? new LanMirror(options.Log) : null,
         };
         _ctx.Candidates = new CandidateGatherer(
             transport, _ctx.Stun, _ctx.PublicAddresses, () => _ctx.StunServers, _ctx.IsVirtualAddress, options.CandidateOverride, options.Log);
@@ -872,6 +873,7 @@ public sealed class MeshNode : IDisposable
         SaveNow();
         _ctx.Candidates.Dispose();
         _ctx.Tunnel?.Dispose();
+        _ctx.LanMirror?.Dispose();
         _ctx.Transport.Dispose();
         _dispatcher.Dispose();
 

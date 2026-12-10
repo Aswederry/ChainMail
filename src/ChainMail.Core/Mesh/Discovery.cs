@@ -30,7 +30,11 @@ internal static class Discovery
     /// Copies <paramref name="packet"/> into <paramref name="destination"/> with a new source address, fixing
     /// the IP and UDP checksums. Returns the length, or 0 if it doesn't fit.
     /// </summary>
-    public static int CopyWithSource(ReadOnlySpan<byte> packet, int headerLength, uint newSource, Span<byte> destination)
+    public static int CopyWithSource(ReadOnlySpan<byte> packet, int headerLength, uint newSource, Span<byte> destination) =>
+        CopyWithAddresses(packet, headerLength, newSource, BinaryPrimitives.ReadUInt32BigEndian(packet[16..]), destination);
+
+    /// <summary>As <see cref="CopyWithSource"/>, also changing the destination address.</summary>
+    public static int CopyWithAddresses(ReadOnlySpan<byte> packet, int headerLength, uint newSource, uint newDestination, Span<byte> destination)
     {
         if (packet.Length > destination.Length)
         {
@@ -40,7 +44,9 @@ internal static class Discovery
         packet.CopyTo(destination);
         Span<byte> copy = destination[..packet.Length];
         uint oldSource = BinaryPrimitives.ReadUInt32BigEndian(copy[12..]);
+        uint oldDestination = BinaryPrimitives.ReadUInt32BigEndian(copy[16..]);
         BinaryPrimitives.WriteUInt32BigEndian(copy[12..], newSource);
+        BinaryPrimitives.WriteUInt32BigEndian(copy[16..], newDestination);
 
         copy[10] = 0;
         copy[11] = 0;
@@ -54,6 +60,7 @@ internal static class Discovery
             if (checksum != 0)
             {
                 checksum = AdjustChecksum(checksum, oldSource, newSource);
+                checksum = AdjustChecksum(checksum, oldDestination, newDestination);
                 BinaryPrimitives.WriteUInt16BigEndian(field, checksum == 0 ? (ushort)0xFFFF : checksum);
             }
         }

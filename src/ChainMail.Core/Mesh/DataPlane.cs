@@ -191,6 +191,12 @@ internal sealed class DataPlane(MeshContext ctx) : ITunnelPacketHandler
         }
 
         bool toEveryone = isMulticast || destination == IPv4.LimitedBroadcast;
+        if (toEveryone)
+        {
+            // Windows sent it here instead of to the home network; home computers get a copy too.
+            ctx.LanMirror?.Send(packet, headerLength, destination, ctx.Candidates.HomeNetworks);
+        }
+
         foreach (MeshNetwork network in networks)
         {
             ReadOnlySpan<byte> copy;

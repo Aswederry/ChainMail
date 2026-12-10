@@ -507,4 +507,15 @@
     <value>Connected to {0} in “{1}” again.</value>
     <comment>{0} is a member name, {1} the network name.</comment>
   </data>
+  <data name="LanMirror_On" xml:space="preserve">
+    <value>Games' local network discovery is also sent to the home network.</value>
+  </data>
+  <data name="LanMirror_Unavailable" xml:space="preserve">
+    <value>Games' local network discovery can't be sent to the home network: {0}</value>
+    <comment>{0} is the error from Windows.</comment>
+  </data>
+  <data name="LanMirror_SendFailed" xml:space="preserve">
+    <value>Couldn't send local network discovery to {0}: {1}</value>
+    <comment>{0} is an adapter name such as Wi-Fi; {1} is the error from Windows.</comment>
+  </data>
 </root>

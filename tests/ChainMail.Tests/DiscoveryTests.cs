@@ -21,6 +21,37 @@ public class DiscoveryTests
         Assert.Equal(packet.AsSpan(20 + 8).ToArray(), copy.AsSpan(20 + 8).ToArray());
     }
 
+    [Fact]
+    public void TheHomeNetworkCopy_GoesToThatNetworksBroadcast_FromItsAddress()
+    {
+        byte[] packet = WithChecksums(TestMesh.UdpPacket(0x0A640001, IPv4.LimitedBroadcast, 19132, "MCPE;Bedrock world;"u8));
+        var home = new ChainMail.Core.Nat.LocalNetwork(0xC0A80105, 24, "Wi-Fi"); // 192.168.1.5/24
+        uint target = home.Base | ~ChainMail.Core.Nat.LocalNetwork.MaskFor(home.PrefixLength);
+        Assert.Equal(0xC0A801FFu, target);
+
+        var copy = new byte[packet.Length];
+        Discovery.CopyWithAddresses(packet, 20, home.Address, target, copy);
+        Assert.Equal(home.Address, BinaryPrimitives.ReadUInt32BigEndian(copy.AsSpan(12)));
+        Assert.Equal(target, BinaryPrimitives.ReadUInt32BigEndian(copy.AsSpan(16)));
+        Assert.Equal(19132, BinaryPrimitives.ReadUInt16BigEndian(copy.AsSpan(20))); // the game's own port, for replies
+        Assert.True(ChecksumsValid(copy));
+    }
+
+    [Fact]
+    public void WithoutAdministratorRights_TheHomeNetworkCopy_QuietlyDoesNothing()
+    {
+        if (Environment.IsPrivilegedProcess)
+        {
+            return; // would really send onto this computer's network
+        }
+
+        using var mirror = new LanMirror(new ChainMail.Core.Diagnostics.NodeLog("[test] "));
+        byte[] packet = TestMesh.UdpPacket(0x0A640001, IPv4.LimitedBroadcast, 19132, "x"u8);
+        var homes = new[] { new ChainMail.Core.Nat.LocalNetwork(0xC0A80105, 24, "Wi-Fi") };
+        mirror.Send(packet, 20, IPv4.LimitedBroadcast, homes);
+        mirror.Send(packet, 20, IPv4.LimitedBroadcast, homes); // tries the socket once only
+    }
+
     [Theory]
     [InlineData(5353, true)]  // multicast DNS
     [InlineData(5355, true)]  // LLMNR
