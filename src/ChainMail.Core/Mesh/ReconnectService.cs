@@ -228,13 +228,14 @@ internal sealed class ReconnectService(MeshContext ctx)
             throw new InvalidOperationException(Loc.F(CoreStrings.Reconnect_UnknownMember, network.Name));
         }
 
-        ReconnectCode? code = TryDecode(text, network.Psk);
+        byte[] senderKey = network.Peers[from].Record.StaticKey;
+        ReconnectCode? code = TryDecode(text, network.Psk, senderKey);
         key = network.Psk;
         if (code is null && network.OldKeyMembers.Contains(from))
         {
             foreach ((byte[] oldKey, _) in network.OldKeys)
             {
-                if ((code = TryDecode(text, oldKey)) is not null)
+                if ((code = TryDecode(text, oldKey, senderKey)) is not null)
                 {
                     key = oldKey;
                     break;
@@ -247,19 +248,28 @@ internal sealed class ReconnectService(MeshContext ctx)
             throw new InvalidOperationException(Loc.F(CoreStrings.Reconnect_KeyMismatch, network.Name));
         }
 
-        if (code.IsExpired(DateTimeOffset.UtcNow))
+        DateTimeOffset utcNow = DateTimeOffset.UtcNow;
+        if (code.IsExpired(utcNow))
         {
             throw new InvalidOperationException(CoreStrings.Reconnect_Expired);
+        }
+
+        // Codes are valid for InviteLifetime; one claiming much longer wasn't made by ChainMail.
+        if (code.ExpiresAt > utcNow + T.InviteLifetime + MaxClockSkew)
+        {
+            throw new InvalidOperationException(Loc.F(CoreStrings.Reconnect_KeyMismatch, network.Name));
         }
 
         return code;
     }
 
-    private static ReconnectCode? TryDecode(string text, byte[] key)
+    private static readonly TimeSpan MaxClockSkew = TimeSpan.FromMinutes(10);
+
+    private static ReconnectCode? TryDecode(string text, byte[] key, byte[] senderKey)
     {
         try
         {
-            return ReconnectCode.Decode(text, key);
+            return ReconnectCode.Decode(text, key, senderKey);
         }
         catch (FormatException)
         {
@@ -280,7 +290,7 @@ internal sealed class ReconnectService(MeshContext ctx)
             From = ctx.Me,
             ExpiresAt = DateTimeOffset.UtcNow + T.InviteLifetime,
             Candidates = candidates,
-        }.Encode(key);
+        }.Encode(key, ctx.Identity);
     }
 
     /// <summary>The punch tag the other member checks against: our current key's, or that of the older key they still use.</summary>

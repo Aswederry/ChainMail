@@ -8,19 +8,22 @@ namespace ChainMail.Core.Protocol;
 /// <summary>
 /// Tells the other members of a network where one member can be reached now, for when everyone's
 /// addresses changed while they were apart and nobody can find anybody. It carries the network, the
-/// member's id, an expiry and the member's current addresses, authenticated with an HMAC-SHA256 keyed by
-/// the network key: only members can make or use one, and it grants nothing a member doesn't already have.
+/// member's id, an expiry and the member's current addresses. It is signed with the member's own identity
+/// key, so nobody can make one in another member's name, and authenticated with an HMAC-SHA256 keyed by
+/// the network key, so only members can use one. It grants nothing a member doesn't already have.
 /// The same code works in both directions, so a member who receives one answers with their own.
 /// </summary>
 public sealed class ReconnectCode
 {
     public const string Prefix = "CMC1-";
     public const int MacSize = 32;
+    private const int SignatureSize = Crypto.P256.SignatureSize;
     private const byte Version = 1;
     private const int MaxCandidates = 8;
     private const int HeaderSize = 1 + NetworkId.Size + NodeId.Size;
 
     private static ReadOnlySpan<byte> MacDomain => "ChainMail-ReconnectCode-v1"u8;
+    private static ReadOnlySpan<byte> SignatureDomain => "ChainMail-ReconnectCode-Sig-v1"u8;
 
     public required NetworkId NetworkId { get; init; }
     public required NodeId From { get; init; }
@@ -33,16 +36,17 @@ public sealed class ReconnectCode
     public static bool LooksLike(string? text) =>
         text is not null && text.AsSpan().TrimStart(" \t\r\n\"'`").StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
 
-    public string Encode(ReadOnlySpan<byte> networkKey)
+    public string Encode(ReadOnlySpan<byte> networkKey, Crypto.StaticIdentity identity)
     {
+        ArgumentNullException.ThrowIfNull(identity);
         if (networkKey.Length != ControlMessages.PskSize)
         {
             throw new ArgumentException("The network key has the wrong size.", nameof(networkKey));
         }
 
-        if (From.IsEmpty)
+        if (From.IsEmpty || From != identity.NodeId)
         {
-            throw new InvalidOperationException("A reconnect code needs the member's id.");
+            throw new InvalidOperationException("A reconnect code is made by the member it names.");
         }
 
         Span<byte> buffer = stackalloc byte[256];
@@ -52,6 +56,7 @@ public sealed class ReconnectCode
         w.Node(From);
         w.U64((ulong)Math.Max(0, ExpiresAt.ToUnixTimeSeconds()));
         w.Endpoints(Candidates, MaxCandidates);
+        w.Bytes(identity.Sign(SignedData(w.Written)));
 
         Span<byte> mac = stackalloc byte[MacSize];
         ComputeMac(networkKey, w.Written, mac);
@@ -63,7 +68,7 @@ public sealed class ReconnectCode
     public static (NetworkId Network, NodeId From) PeekHeader(string text)
     {
         byte[] payload = CodeFormat.Decode(Prefix, text, CoreStrings.Code_Reconnect);
-        if (payload.Length < HeaderSize + MacSize || payload[0] != Version)
+        if (payload.Length < HeaderSize + SignatureSize + MacSize || payload[0] != Version)
         {
             throw new FormatException(CoreStrings.Code_ReconnectDamaged);
         }
@@ -71,11 +76,14 @@ public sealed class ReconnectCode
         return (NetworkId.Read(payload.AsSpan(1, NetworkId.Size)), NodeId.Read(payload.AsSpan(1 + NetworkId.Size, NodeId.Size)));
     }
 
-    /// <summary>Checks the code with a network key and reads it. Throws <see cref="FormatException"/> if it doesn't match.</summary>
-    public static ReconnectCode Decode(string text, ReadOnlySpan<byte> networkKey)
+    /// <summary>
+    /// Checks the code with a network key and the public key of the member it names, and reads it.
+    /// Throws <see cref="FormatException"/> if either doesn't match.
+    /// </summary>
+    public static ReconnectCode Decode(string text, ReadOnlySpan<byte> networkKey, ReadOnlySpan<byte> senderPublicKey)
     {
         byte[] payload = CodeFormat.Decode(Prefix, text, CoreStrings.Code_Reconnect);
-        if (payload.Length <= HeaderSize + MacSize || networkKey.Length != ControlMessages.PskSize)
+        if (payload.Length <= HeaderSize + SignatureSize + MacSize || networkKey.Length != ControlMessages.PskSize)
         {
             throw new FormatException(CoreStrings.Code_ReconnectDamaged);
         }
@@ -88,7 +96,13 @@ public sealed class ReconnectCode
             throw new FormatException(CoreStrings.Code_ReconnectMismatch);
         }
 
-        var r = new SpanReader(body);
+        ReadOnlySpan<byte> signed = body[..^SignatureSize];
+        if (!Crypto.P256.Verify(senderPublicKey, SignedData(signed), body[^SignatureSize..]))
+        {
+            throw new FormatException(CoreStrings.Code_ReconnectMismatch);
+        }
+
+        var r = new SpanReader(signed);
         if (r.U8() != Version)
         {
             throw new FormatException(CoreStrings.Code_ReconnectDamaged);
@@ -110,6 +124,14 @@ public sealed class ReconnectCode
             ExpiresAt = DateTimeOffset.FromUnixTimeSeconds((long)expires),
             Candidates = candidates,
         };
+    }
+
+    private static byte[] SignedData(ReadOnlySpan<byte> body)
+    {
+        var data = new byte[SignatureDomain.Length + body.Length];
+        SignatureDomain.CopyTo(data);
+        body.CopyTo(data.AsSpan(SignatureDomain.Length));
+        return data;
     }
 
     private static void ComputeMac(ReadOnlySpan<byte> key, ReadOnlySpan<byte> body, Span<byte> destination)

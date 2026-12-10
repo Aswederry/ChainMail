@@ -82,6 +82,23 @@ public class ReconnectTests
         }
     }
 
+    /// <summary>
+    /// What a member holding the network key could do: rewrite the sender id inside their own code and
+    /// recompute the network-key MAC. Only the sender's signature can then catch it.
+    /// </summary>
+    private static string SwapSender(string code, ChainMail.Core.Model.NodeId newSender, byte[] networkKey)
+    {
+        byte[] data = System.Buffers.Text.Base64Url.DecodeFromChars(code.AsSpan(ReconnectCode.Prefix.Length));
+        newSender.Write(data.AsSpan(1 + ChainMail.Core.Model.NetworkId.Size, ChainMail.Core.Model.NodeId.Size));
+        int macAt = data.Length - 4 - ReconnectCode.MacSize;
+        byte[] macInput = [.. "ChainMail-ReconnectCode-v1"u8.ToArray(), .. data[..macAt]];
+        System.Security.Cryptography.HMACSHA256.HashData(networkKey, macInput).CopyTo(data, macAt);
+        byte[] payload = data[..^4];
+        byte[] checksum = System.Security.Cryptography.SHA256.HashData(payload)[..4];
+        checksum.CopyTo(data, data.Length - 4);
+        return ReconnectCode.Prefix + System.Buffers.Text.Base64Url.EncodeToString(data);
+    }
+
     /// <summary>Both members restart on new ports while apart, so neither can reach the other's saved address.</summary>
     private static async Task<(TestNode Alex, TestNode Sam, NetworkId Net)> MembersWhoLostEachOtherAsync()
     {
@@ -154,17 +171,25 @@ public class ReconnectTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => stranger.Node.UseReconnectCodeAsync(code));
         await Assert.ThrowsAsync<InvalidOperationException>(() => alex.Node.UseReconnectCodeAsync(code)); // its own
 
-        // A code made with another key (here: another network's, relabelled) doesn't verify.
-        NetworkId other = stranger.Node.CreateNetwork("Elsewhere");
-        Assert.NotEqual(net, other);
-        string forged = new ReconnectCode
+        // A code with the network key but signed by someone other than the member it names doesn't verify
+        // (a member, or one removed who still knows an old key, can't speak for another).
+        var dana = new TestNode("Dana");
+        using (dana)
         {
-            NetworkId = net,
-            From = alex.Node.Id,
-            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5),
-            Candidates = [],
-        }.Encode(new byte[32]);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => sam.Node.UseReconnectCodeAsync(forged));
+            await TestMesh.InviteAsync(alex, net, dana);
+            byte[] networkKey = dana.Node.Context.Networks[net].Psk;
+            Assert.Throws<InvalidOperationException>(() => new ReconnectCode
+            {
+                NetworkId = net,
+                From = alex.Node.Id,
+                ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5),
+                Candidates = [],
+            }.Encode(networkKey, dana.Node.Context.Identity));
+
+            string danaCode = await dana.Node.CreateReconnectCodeAsync(net);
+            string forged = SwapSender(danaCode, alex.Node.Id, networkKey); // a valid network-key MAC, Dana's signature
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sam.Node.UseReconnectCodeAsync(forged));
+        }
         await Assert.ThrowsAsync<FormatException>(() => sam.Node.UseReconnectCodeAsync(code[..^6]));
     }
 }
