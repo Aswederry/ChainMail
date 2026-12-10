@@ -311,6 +311,34 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         }
     }
 
+    /// <summary>After saving a diagnostics file: where it went.</summary>
+    [ObservableProperty]
+    private string? _diagnosticsStatus;
+
+    /// <summary>Writes the redacted diagnostics report where the user chooses; nothing is sent anywhere.</summary>
+    [RelayCommand]
+    private async Task SaveDiagnostics()
+    {
+        if (Owner.SaveTextFile is not { } save)
+        {
+            return;
+        }
+
+        try
+        {
+            string report = Services.DiagnosticsReport.Build(Owner);
+            string? saved = await save($"ChainMail-diagnostics-{DateTime.Now:yyyy-MM-dd}.txt", report);
+            if (saved is not null)
+            {
+                DiagnosticsStatus = Loc.F(Strings.Settings_DiagnosticsSaved, saved);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Error = ex.Message;
+        }
+    }
+
     [RelayCommand]
     private void OpenDataFolder()
     {

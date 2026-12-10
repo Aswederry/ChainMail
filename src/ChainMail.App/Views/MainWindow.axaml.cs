@@ -2,6 +2,7 @@ using ChainMail.App.Resources;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using ChainMail.App.ViewModels;
 using ChainMail.Core.Diagnostics;
@@ -111,6 +112,30 @@ public partial class MainWindow : Window
                 }
 
                 return false;
+            };
+
+            viewModel.SaveTextFile = async (suggestedName, text) =>
+            {
+                IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                {
+                    Title = Strings.Settings_SaveDiagnostics,
+                    SuggestedFileName = suggestedName,
+                    DefaultExtension = "txt",
+                    FileTypeChoices = [new FilePickerFileType(Strings.Settings_TextFiles) { Patterns = ["*.txt"] }],
+                });
+                if (file is null)
+                {
+                    return null;
+                }
+
+                using (file)
+                {
+                    await using Stream stream = await file.OpenWriteAsync();
+                    stream.SetLength(0);
+                    await using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false));
+                    await writer.WriteAsync(text);
+                    return file.Name;
+                }
             };
         }
     }

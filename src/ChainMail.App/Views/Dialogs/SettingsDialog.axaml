@@ -118,6 +118,14 @@
         <TextBlock Classes="muted small" TextWrapping="Wrap"
                    Text="{x:Static r:Strings.Settings_UpdatesNote}" />
 
+        <TextBlock Text="{x:Static r:Strings.Settings_DiagnosticsHeading}" Classes="section" Margin="0,8,0,0" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Content="{x:Static r:Strings.Settings_SaveDiagnostics}" Command="{Binding SaveDiagnosticsCommand}" />
+          <TextBlock VerticalAlignment="Center" Classes="success small" Text="{Binding DiagnosticsStatus}"
+                     IsVisible="{Binding DiagnosticsStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+        <TextBlock Classes="muted small" TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_DiagnosticsNote}" />
+
         <StackPanel Spacing="2" Margin="0,8,0,0">
           <TextBlock Text="{x:Static r:Strings.Settings_NodeId}" Classes="label" />
           <SelectableTextBlock Text="{Binding NodeIdText}" FontFamily="{StaticResource CmMonoFont}" FontSize="12" TextWrapping="Wrap" />

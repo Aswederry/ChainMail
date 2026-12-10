@@ -1148,4 +1148,20 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
     <value>The connection check failed: {0}</value>
     <comment>{0} is an error.</comment>
   </data>
+  <data name="Settings_DiagnosticsHeading" xml:space="preserve">
+    <value>Diagnostics</value>
+  </data>
+  <data name="Settings_SaveDiagnostics" xml:space="preserve">
+    <value>Save diagnostics file…</value>
+  </data>
+  <data name="Settings_DiagnosticsNote" xml:space="preserve">
+    <value>A text file describing ChainMail’s state, its networks and its recent log, to send when asking for help. Names are replaced by labels such as “Member 2”, and internet addresses, ids and codes are removed. The file is only saved where it is chosen; nothing is sent.</value>
+  </data>
+  <data name="Settings_DiagnosticsSaved" xml:space="preserve">
+    <value>Saved as {0}.</value>
+    <comment>{0} is a file name.</comment>
+  </data>
+  <data name="Settings_TextFiles" xml:space="preserve">
+    <value>Text files</value>
+  </data>
 </root>

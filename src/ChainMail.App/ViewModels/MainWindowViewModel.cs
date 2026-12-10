@@ -168,6 +168,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Set by the window; the view model has no access to the clipboard itself.</summary>
     public Func<string, Task<bool>>? CopyToClipboard { get; set; }
 
+    /// <summary>Asks where to save a text file (suggested name, contents); returns the chosen file's name, or null if cancelled. Set by the window.</summary>
+    public Func<string, string, Task<string?>>? SaveTextFile { get; set; }
+
     public async Task<bool> CopyAsync(string? text)
     {
         if (CopyToClipboard is null || string.IsNullOrEmpty(text))
