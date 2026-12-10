@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:r="using:ChainMail.App.Resources"
+             xmlns:dlg="using:ChainMail.App.ViewModels.Dialogs"
+             x:Class="ChainMail.App.Views.Dialogs.ConnectionCheckDialog"
+             x:DataType="dlg:ConnectionCheckDialogViewModel">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Spacing="10" Width="520">
+    <TextBlock Text="{Binding Title}" Classes="h2" TextWrapping="Wrap" />
+
+    <TextBlock Text="{Binding Status}" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" IsVisible="{Binding HasReason}" />
+
+    <TextBlock Classes="step" Text="{x:Static r:Strings.Check_RoutersHeading}" Margin="0,6,0,0" />
+    <TextBlock Text="{Binding OwnRouter}" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding TheirRouter}" TextWrapping="Wrap" />
+
+    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+      <Button Content="{x:Static r:Strings.Check_Button}" Command="{Binding CheckCommand}" />
+      <ProgressBar IsIndeterminate="True" Width="70" VerticalAlignment="Center" IsVisible="{Binding IsChecking}" />
+    </StackPanel>
+    <TextBlock Classes="muted small" TextWrapping="Wrap" Text="{x:Static r:Strings.Check_ButtonNote}" />
+    <TextBlock Text="{Binding CheckResult}" TextWrapping="Wrap" IsVisible="{Binding HasCheckResult}" />
+
+    <Button Content="{x:Static r:Strings.Common_Close}" HorizontalAlignment="Right" Command="{Binding CloseCommand}" IsCancel="True" Margin="0,6,0,0" />
+  </StackPanel>
+  </ScrollViewer>
+</UserControl>

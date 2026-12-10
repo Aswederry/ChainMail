@@ -267,7 +267,7 @@
     <value>Not listening</value>
   </data>
   <data name="Main_SymmetricNatWarning" xml:space="preserve">
-    <value>The router of this computer assigns a different public port to each connection (symmetric NAT). Direct connections may fail, in which case traffic is relayed through another member.</value>
+    <value>This computer’s router gives each connection a different public port (symmetric NAT). Direct connections may fail; ChainMail then connects through other members.</value>
   </data>
   <data name="Power_TurnOnFailed" xml:space="preserve">
     <value>ChainMail could not be turned on: {0}</value>
@@ -1048,5 +1048,104 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
   </data>
   <data name="Join_ReconnectedHint" xml:space="preserve">
     <value>The other members of the network usually reconnect on their own within a minute.</value>
+  </data>
+  <data name="Member_CheckConnection" xml:space="preserve">
+    <value>Check connection…</value>
+  </data>
+  <data name="Check_Title" xml:space="preserve">
+    <value>Connection to {0}</value>
+    <comment>{0} is a member name.</comment>
+  </data>
+  <data name="Check_ChainMailOff" xml:space="preserve">
+    <value>ChainMail is switched off on this computer.</value>
+  </data>
+  <data name="Check_NetworkOff" xml:space="preserve">
+    <value>This network is switched off on this computer.</value>
+  </data>
+  <data name="Check_Direct" xml:space="preserve">
+    <value>Connected directly to {0}.</value>
+    <comment>{0} is a member name.</comment>
+  </data>
+  <data name="Check_Relayed" xml:space="preserve">
+    <value>Connected to {0} through another member, because a direct connection could not be made.</value>
+    <comment>{0} is a member name.</comment>
+  </data>
+  <data name="Check_RelayedBothSymmetric" xml:space="preserve">
+    <value>Both routers, this computer’s and {0}’s, give each connection a different public port (symmetric NAT). Two such routers cannot connect directly, so the connection goes through other members.</value>
+    <comment>{0} is a member name.</comment>
+  </data>
+  <data name="Check_RelayedMineSymmetric" xml:space="preserve">
+    <value>This computer’s router gives each connection a different public port (symmetric NAT). A direct connection then only works if {0}’s router lets in connections it did not start, which it does not seem to.</value>
+    <comment>{0} is a member name.</comment>
+  </data>
+  <data name="Check_RelayedTheirsSymmetric" xml:space="preserve">
+    <value>{0}’s router gives each connection a different public port (symmetric NAT). A direct connection then only works if this computer’s router lets in connections it did not start, which it does not seem to.</value>
+    <comment>{0} is a member name.</comment>
+  </data>
+  <data name="Check_RelayedBlocked" xml:space="preserve">
+    <value>A router or firewall on one or both sides blocks direct connections. Running the check below on both computers can tell more.</value>
+  </data>
+  <data name="Check_Connecting" xml:space="preserve">
+    <value>Trying to reach {0}…</value>
+    <comment>{0} is a member name.</comment>
+  </data>
+  <data name="Check_Offline" xml:space="preserve">
+    <value>{0} cannot be reached.</value>
+    <comment>{0} is a member name.</comment>
+  </data>
+  <data name="Check_OfflineMaybeClosed" xml:space="preserve">
+    <value>Their ChainMail may be closed, or this network may be switched off on their computer.</value>
+  </data>
+  <data name="Check_OfflineSymmetric" xml:space="preserve">
+    <value>Their ChainMail may be closed. Otherwise, because one of the two routers gives each connection a different public port (symmetric NAT), {0} can only be reached while another member who can reach both computers is online.</value>
+    <comment>{0} is a member name.</comment>
+  </data>
+  <data name="Check_OfflineNobody" xml:space="preserve">
+    <value>No member of this network can be reached. If the members’ internet addresses changed since they were last connected, a reconnect code brings the network back (the Reconnect button at the top of the network).</value>
+  </data>
+  <data name="Check_RoutersHeading" xml:space="preserve">
+    <value>Routers</value>
+  </data>
+  <data name="Check_OwnRouterNormal" xml:space="preserve">
+    <value>This computer’s router uses the same public port for every connection, so direct connections usually work.</value>
+  </data>
+  <data name="Check_OwnRouterSymmetric" xml:space="preserve">
+    <value>This computer’s router gives each connection a different public port (symmetric NAT). Direct connections often fail; ChainMail then connects through other members.</value>
+  </data>
+  <data name="Check_OwnRouterUnknown" xml:space="preserve">
+    <value>How this computer’s router behaves is not known yet. The check below can tell.</value>
+  </data>
+  <data name="Check_TheirRouterNormal" xml:space="preserve">
+    <value>{0}’s router uses the same public port for every connection.</value>
+    <comment>{0} is a member name.</comment>
+  </data>
+  <data name="Check_TheirRouterSymmetric" xml:space="preserve">
+    <value>{0}’s router gives each connection a different public port (symmetric NAT).</value>
+    <comment>{0} is a member name.</comment>
+  </data>
+  <data name="Check_TheirRouterUnknown" xml:space="preserve">
+    <value>How {0}’s router behaves is not known. Members running ChainMail 0.6 or later report it once connected.</value>
+    <comment>{0} is a member name.</comment>
+  </data>
+  <data name="Check_Button" xml:space="preserve">
+    <value>Check this computer</value>
+  </data>
+  <data name="Check_ButtonNote" xml:space="preserve">
+    <value>The check asks the public servers listed in Settings (STUN servers) where they see this computer on the internet. Nothing else is sent.</value>
+  </data>
+  <data name="Check_NoServers" xml:space="preserve">
+    <value>No public server answered. The internet connection, or a firewall blocking ChainMail’s UDP port {0}, may be the problem.</value>
+    <comment>{0} is a port number.</comment>
+  </data>
+  <data name="Check_ServersAnswered" xml:space="preserve">
+    <value>The public servers see this computer at {0}. ChainMail listens on UDP port {1}.</value>
+    <comment>{0} is an address and port, {1} a port number.</comment>
+  </data>
+  <data name="Check_OneServerOnly" xml:space="preserve">
+    <value>Only one server answered, so how the router behaves could not be told.</value>
+  </data>
+  <data name="Check_Failed" xml:space="preserve">
+    <value>The connection check failed: {0}</value>
+    <comment>{0} is an error.</comment>
   </data>
 </root>

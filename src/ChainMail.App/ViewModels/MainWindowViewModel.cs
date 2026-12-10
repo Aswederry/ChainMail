@@ -232,9 +232,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool? _lastUdpPortOn;
     private int _lastUdpPortValue;
 
+    /// <summary>The node's state, or the saved one while ChainMail is off.</summary>
+    internal NodeSnapshot GetSnapshot() => _host.GetSnapshot();
+
     public void Refresh()
     {
-        NodeSnapshot snapshot = _host.GetSnapshot();
+        NodeSnapshot snapshot = GetSnapshot();
         bool on = _host.IsOn;
         DisplayName = snapshot.DisplayName;
         AdapterReady = snapshot.TunnelAvailable;
@@ -536,6 +539,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void ManageMember(NetworkViewModel network, MemberViewModel member, MemberCommand command)
     {
+        if (command == MemberCommand.CheckConnection)
+        {
+            OpenDialog(new ConnectionCheckDialogViewModel(this, network, member.Id));
+            return;
+        }
+
         if (command == MemberCommand.Remove)
         {
             OpenDialog(new ConfirmDialogViewModel(

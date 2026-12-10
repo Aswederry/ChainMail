@@ -8,12 +8,13 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace ChainMail.App.ViewModels;
 
-/// <summary>What an owner or admin can do to another member.</summary>
+/// <summary>What can be done to another member from its menu: management by an owner or admin, and the connection check.</summary>
 public enum MemberCommand
 {
     MakeAdmin,
     DropAdmin,
     Remove,
+    CheckConnection,
 }
 
 public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>> copy, Action<MemberViewModel, MemberCommand> manage) : ObservableObject
@@ -74,6 +75,9 @@ public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>>
 
     [RelayCommand]
     private void MakeAdmin() => manage(this, MemberCommand.MakeAdmin);
+
+    [RelayCommand]
+    private void CheckConnection() => manage(this, MemberCommand.CheckConnection);
 
     [RelayCommand]
     private void DropAdmin() => manage(this, MemberCommand.DropAdmin);
