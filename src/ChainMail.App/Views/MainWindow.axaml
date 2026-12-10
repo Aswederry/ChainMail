@@ -217,7 +217,6 @@
                                 <MenuItem Header="{x:Static r:Strings.Member_CopyAddress}" Command="{Binding CopyIpCommand}" />
                                 <MenuItem Header="{Binding CopyNameText}" Command="{Binding CopyNameCommand}" IsVisible="{Binding HasDnsName}" />
                                 <MenuItem Header="{x:Static r:Strings.Member_Ping}" Command="{Binding PingCommand}" />
-                                <MenuItem Header="{x:Static r:Strings.Member_Browse}" Command="{Binding BrowseCommand}" />
                                 <MenuItem Header="{x:Static r:Strings.Member_CheckConnection}" Command="{Binding CheckConnectionCommand}" />
                                 <Separator IsVisible="{Binding CanManage}" />
                                 <MenuItem Header="{x:Static r:Strings.Member_MakeAdmin}" Command="{Binding MakeAdminCommand}" IsVisible="{Binding CanMakeAdmin}" />

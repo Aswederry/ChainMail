@@ -102,9 +102,6 @@
   <data name="Member_Ping" xml:space="preserve">
     <value>Ping</value>
   </data>
-  <data name="Member_Browse" xml:space="preserve">
-    <value>Open their Windows shared folders</value>
-  </data>
   <data name="Settings_Title" xml:space="preserve">
     <value>Settings</value>
   </data>
@@ -1171,10 +1168,6 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
     <value>This reconnect code is for “{0}”. It can be entered in Join a network.</value>
     <comment>{0} is a network name.</comment>
   </data>
-  <data name="Member_BrowseOpened" xml:space="preserve">
-    <value>Opening the Windows shared folders of {0} in File Explorer.</value>
-    <comment>{0} is an address such as 10.70.1.2.</comment>
-  </data>
   <data name="Settings_ReportLinkCopied" xml:space="preserve">
     <value>The browser could not be opened. The link to the report form was copied; it can be pasted into a browser: {0}</value>
     <comment>{0} is a web address.</comment>
@@ -1182,5 +1175,18 @@ This cannot be undone: rejoining the networks would require new invites. Selecti
   <data name="Settings_ReportLinkShown" xml:space="preserve">
     <value>The browser could not be opened. The report form is at {0}</value>
     <comment>{0} is a web address.</comment>
+  </data>
+  <data name="Settings_AllowFileSharing" xml:space="preserve">
+    <value>Let members open this computer's Windows shared folders and printers (off: ChainMail blocks them for members, as anyone in a network could otherwise try passwords on this computer's accounts)</value>
+  </data>
+  <data name="Settings_FileSharingAllowed" xml:space="preserve">
+    <value>Members may now reach this computer's Windows shared folders and printers.</value>
+  </data>
+  <data name="Settings_FileSharingBlocked" xml:space="preserve">
+    <value>Windows shared folders and printers on this computer are blocked for members again.</value>
+  </data>
+  <data name="Firewall_FileSharingFailed" xml:space="preserve">
+    <value>Couldn't block Windows file sharing for members in Windows Firewall: {0}</value>
+    <comment>{0} is the error from Windows.</comment>
   </data>
 </root>

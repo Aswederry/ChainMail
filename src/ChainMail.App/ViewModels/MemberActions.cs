@@ -6,7 +6,7 @@ using ChainMail.Core.Diagnostics;
 
 namespace ChainMail.App.ViewModels;
 
-/// <summary>What the member right-click menu starts: Windows' own ping and file sharing views.</summary>
+/// <summary>What the member right-click menu starts: Windows' own ping.</summary>
 internal static class MemberActions
 {
     /// <summary>
@@ -43,23 +43,6 @@ internal static class MemberActions
             Arguments = $"-t {address}",
         };
         Run(start, Strings.Member_Ping);
-    }
-
-    /// <summary>The member's shared folders in File Explorer (\\address).</summary>
-    public static void Browse(string? virtualIp)
-    {
-        if (!TryGetAddress(virtualIp, out string address))
-        {
-            return;
-        }
-
-        var start = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
-        {
-            UseShellExecute = false,
-            Arguments = $"\\\\{address}",
-        };
-        Log.Info(Loc.F(Strings.Member_BrowseOpened, address));
-        Run(start, Strings.Member_Browse);
     }
 
     private static void Run(ProcessStartInfo start, string what)

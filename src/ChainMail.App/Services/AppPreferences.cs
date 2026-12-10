@@ -35,6 +35,12 @@ internal sealed class AppPreferences
     /// <summary>Look for new releases on GitHub at start and twice a day.</summary>
     public bool CheckForUpdates { get; set; } = true;
 
+    /// <summary>
+    /// Members may reach Windows file and printer sharing on this computer. Off by default: ChainMail then
+    /// blocks it on its own addresses (see FileSharingBlockRule).
+    /// </summary>
+    public bool AllowWindowsFileSharing { get; set; }
+
     /// <summary>The user said no to installing a copy that runs from a download.</summary>
     public bool InstallOfferDismissed { get; set; }
 

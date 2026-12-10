@@ -130,9 +130,8 @@ public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>>
 
     public bool HasTrafficText => TrafficText.Length > 0;
 
-    /// <summary>Whether the member can be reached now: opening their shared folders only makes sense then.</summary>
+    /// <summary>Whether the member can be reached now.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(BrowseCommand))]
     private bool _isReachable;
 
     private bool _hasLatency;
@@ -226,11 +225,4 @@ public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>>
 
     [RelayCommand]
     private void Ping() => MemberActions.Ping(VirtualIp);
-
-    /// <summary>
-    /// Windows file sharing on the member's computer (\\address), unrelated to ChainMail's shared devices.
-    /// Disabled while they're offline, where File Explorer would wait a long time with no answer.
-    /// </summary>
-    [RelayCommand(CanExecute = nameof(IsReachable))]
-    private void Browse() => MemberActions.Browse(VirtualIp);
 }

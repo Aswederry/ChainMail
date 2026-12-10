@@ -50,6 +50,9 @@
         <CheckBox IsChecked="{Binding MarkPrivate}">
           <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_Private}" />
         </CheckBox>
+        <CheckBox IsChecked="{Binding AllowFileSharing}">
+          <TextBlock TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_AllowFileSharing}" />
+        </CheckBox>
         <TextBlock Classes="muted small" TextWrapping="Wrap" Text="{x:Static r:Strings.Settings_ApplyNote}" />
       </StackPanel>
 

@@ -32,6 +32,9 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
     private bool _markPrivate;
 
     [ObservableProperty]
+    private bool _allowFileSharing;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
     private string? _error;
 
@@ -99,6 +102,7 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         _markPrivate = _original.MarkAdapterPrivate;
         NodeIdText = owner.Host.Id == default ? Strings.Settings_NodeIdPending : owner.Host.Id.ToString();
         _minimizeToTray = owner.Preferences.MinimizeToTray;
+        _allowFileSharing = owner.Preferences.AllowWindowsFileSharing;
         _checkForUpdates = owner.Preferences.CheckForUpdates;
         _selectedLanguage = Languages.FirstOrDefault(l => l.Code == owner.Preferences.Language) ?? Languages[0];
         _notifyMemberChanges = owner.Preferences.NotifyMemberChanges;
@@ -273,7 +277,7 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         int volume = (int)Math.Round(NotificationVolume);
         if (Owner.Preferences.MinimizeToTray != MinimizeToTray || Owner.Preferences.CheckForUpdates != CheckForUpdates ||
             Owner.Preferences.NotifyMemberChanges != NotifyMemberChanges || Owner.Preferences.NotifyChat != NotifyChat || Owner.Preferences.NotificationSound != NotificationSound ||
-            Owner.Preferences.NotificationVolume != volume)
+            Owner.Preferences.NotificationVolume != volume || Owner.Preferences.AllowWindowsFileSharing != AllowFileSharing)
         {
             Owner.Preferences.NotifyMemberChanges = NotifyMemberChanges;
             Owner.Preferences.NotifyChat = NotifyChat;
@@ -281,6 +285,12 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
             Owner.Preferences.NotificationVolume = volume;
             Owner.Preferences.MinimizeToTray = MinimizeToTray;
             Owner.Preferences.CheckForUpdates = CheckForUpdates;
+            if (Owner.Preferences.AllowWindowsFileSharing != AllowFileSharing)
+            {
+                Owner.Preferences.AllowWindowsFileSharing = AllowFileSharing;
+                Log.Info(AllowFileSharing ? Strings.Settings_FileSharingAllowed : Strings.Settings_FileSharingBlocked);
+            }
+
             Owner.Preferences.Save();
         }
 
