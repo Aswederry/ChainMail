@@ -18,7 +18,7 @@ Each computer that joins a ChainMail network receives a virtual network adapter 
 
 Windows sends broadcasts and multicast that an application does not direct to a particular adapter through only one adapter. By default ChainMail asks Windows to prefer its adapter, so that games find members. So that other computers on the local network still find games hosted on the computer, ChainMail sends a copy of such traffic out of each physical network adapter, from that adapter's address: a broadcast becomes a broadcast to that local network alone, and multicast is sent out of that adapter. This requires administrator rights; without them, or after clearing "Send local network discovery (broadcasts) through ChainMail" in Settings, Windows' own choice of adapter applies.
 
-The program is distributed as a single self-contained executable of about 25 MB. It requires administrator rights, because creating the virtual adapter is a privileged operation.
+The program is distributed as a single self-contained executable of about 27 MB. It requires administrator rights, because creating the virtual adapter is a privileged operation.
 
 ## Usage
 
@@ -84,9 +84,9 @@ To learn its public address, a computer queries public STUN servers (by default 
 
 ### Mesh and relaying
 
-Once connected, members exchange signed membership records and the addresses at which each member can be reached, a process known as gossip. This allows every member to find and connect to every other member without further codes. Members that already hold the same records exchange only a short fingerprint of them, and the full records only when the fingerprints differ.
+Once connected, members exchange signed membership records and the addresses at which each member can be reached, a process known as gossip. This allows every member to find and connect to every other member without further codes. Members running version 0.7 or later that already hold the same records exchange only a short fingerprint of them, and the full records only when the fingerprints differ.
 
-When two members cannot establish a direct connection, their traffic is relayed through a third member that both can reach. Members tell each other their latency to the members they are directly connected to, and the relay with the lowest latency over the whole route is chosen; a faster one replaces it only when it is clearly faster, so that the route does not change back and forth. Relayed traffic remains end-to-end encrypted between the two members, and ChainMail continues to attempt a direct connection in the background. While data is being sent to a member, a direct connection that stops answering is checked every second and, after six seconds of silence, abandoned for a relay; without traffic, the limit is 25 seconds.
+When two members cannot establish a direct connection, their traffic is relayed through a third member that both can reach. Members running version 0.7 or later tell each other their latency to the members they are directly connected to, and the relay with the lowest latency over the whole route is chosen; a faster one replaces it only when it is clearly faster, so that the route does not change back and forth. Relayed traffic remains end-to-end encrypted between the two members, and ChainMail continues to attempt a direct connection in the background. While data is being sent to a member, a direct connection that stops answering is checked every second and, after six seconds of silence, abandoned for a relay; without traffic, the limit is 25 seconds.
 
 ### Security
 
