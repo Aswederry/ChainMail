@@ -33,7 +33,7 @@ internal sealed class PathService(MeshContext ctx)
 
             foreach (Peer peer in network.Peers.Values)
             {
-                bool direct = peer.Paths.IsDirectActive(now, T.DirectPathTimeoutMs);
+                bool direct = peer.IsDirectUsable(now, T);
                 if (!direct)
                 {
                     if (peer.Paths.Relay is { } activeRelay &&

@@ -43,6 +43,7 @@ internal sealed class Peer
     private long _lastRelayedReceive;
     private long _bytesIn;
     private long _bytesOut;
+    private long _lastDataSent = long.MinValue / 2;
 
     // Cached formatted strings for zero-alloc GetSnapshot() & HandlePong().
     private string? _cachedDisplayName;
@@ -284,7 +285,25 @@ internal sealed class Peer
 
     public void MarkRelayedReceive(long now) => Volatile.Write(ref _lastRelayedReceive, now);
 
-    public void AddBytesOut(int bytes) => Interlocked.Add(ref _bytesOut, bytes);
+    public void AddBytesOut(int bytes)
+    {
+        Interlocked.Add(ref _bytesOut, bytes);
+        Volatile.Write(ref _lastDataSent, Environment.TickCount64);
+    }
+
+    /// <summary>When an IP packet (not ChainMail's own upkeep) was last sent to this member.</summary>
+    public long LastDataSent => Volatile.Read(ref _lastDataSent);
+
+    /// <summary>When the last ping went to this member.</summary>
+    public long LastPingAt { get; set; }
+
+    /// <summary>
+    /// Whether the direct path still counts as working. While data is being sent to the member, a few seconds
+    /// of silence are enough to give up on it (a game would otherwise freeze until the long timeout); at rest,
+    /// the long timeout applies, as pings are rare then.
+    /// </summary>
+    public bool IsDirectUsable(long now, MeshTimings timings) =>
+        Paths.IsDirectActive(now, now - LastDataSent < timings.ActiveSendWindowMs ? timings.ActiveDirectTimeoutMs : timings.DirectPathTimeoutMs);
 
     public void RecordSentPing(long token, long sentAt)
     {

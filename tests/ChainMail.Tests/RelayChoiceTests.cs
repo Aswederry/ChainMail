@@ -61,7 +61,7 @@ public class RelayChoiceTests
         var neighbors = new HashSet<NodeId>();
         var rtt = new Dictionary<NodeId, int>();
         Assert.True(ControlMessages.TryReadNeighborLatency(buffer.AsSpan(1, length - 1), neighbors, rtt));
-        Assert.Equal([a, b], neighbors.Order());
+        Assert.True(neighbors.SetEquals([a, b]));
         Assert.Equal(7, rtt[a]);
         Assert.False(rtt.ContainsKey(b)); // unknown stays unknown
 
@@ -144,6 +144,67 @@ public class IdleTrafficTests
         lock (node.Node.Context.Sync)
         {
             return node.Node.Context.Gossip.FullRostersSent;
+        }
+    }
+}
+
+/// <summary>How fast a game's traffic moves to a relay when the direct path breaks.</summary>
+public class FailoverTests
+{
+    [Fact]
+    public async Task WhilePlaying_ABrokenDirectPath_IsLeftInSeconds()
+    {
+        using var alex = new TestNode("Alex");
+        using var sam = new TestNode("Sam");
+        using var kim = new TestNode("Kim");
+        NetworkId net = alex.Node.CreateNetwork("LAN party");
+        await TestMesh.InviteAsync(alex, net, sam);
+        await TestMesh.InviteAsync(alex, net, kim);
+        await TestMesh.WaitUntil(
+            () => sam.Member(net, kim) is { Status: PeerStatus.Direct, VirtualIp.Length: > 0 } &&
+                  kim.Member(net, sam) is { Status: PeerStatus.Direct, VirtualIp.Length: > 0 },
+            "Sam and Kim connected directly", 15_000);
+
+        int atKim = 0;
+        int atSam = 0;
+        kim.Node.DataPlane.InboundObserver = _ => Interlocked.Increment(ref atKim);
+        sam.Node.DataPlane.InboundObserver = _ => Interlocked.Increment(ref atSam);
+        byte[] toKim = TestMesh.UdpPacket(sam.MyIp(net), kim.MyIp(net), 25565, "move"u8);
+        byte[] toSam = TestMesh.UdpPacket(kim.MyIp(net), sam.MyIp(net), 25565, "move"u8);
+
+        using var playing = new CancellationTokenSource();
+        Task game = Task.Run(async () =>
+        {
+            while (!playing.IsCancellationRequested)
+            {
+                sam.Node.DataPlane.OnOutboundPacket(toKim);
+                kim.Node.DataPlane.OnOutboundPacket(toSam);
+                await Task.Delay(50);
+            }
+        });
+
+        try
+        {
+            await TestMesh.WaitUntil(() => Volatile.Read(ref atKim) > 5 && Volatile.Read(ref atSam) > 5, "game traffic flowing");
+            sam.BlockDirect(kim);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Interlocked.Exchange(ref atKim, 0);
+            Interlocked.Exchange(ref atSam, 0);
+
+            // Anything still in flight is gone; what arrives later came through Alex.
+            await Task.Delay(100);
+            Interlocked.Exchange(ref atKim, 0);
+            Interlocked.Exchange(ref atSam, 0);
+            await TestMesh.WaitUntil(() => Volatile.Read(ref atKim) > 3 && Volatile.Read(ref atSam) > 3, "traffic back through Alex", 10_000);
+
+            // With the test timings the long timeout is 4 s; while playing, 1.5 s of silence is enough.
+            Assert.True(clock.ElapsedMilliseconds < 3500, $"Took {clock.ElapsedMilliseconds} ms.");
+            Assert.Equal(PeerStatus.Relayed, sam.Member(net, kim)!.Status);
+        }
+        finally
+        {
+            playing.Cancel();
+            await game;
         }
     }
 }

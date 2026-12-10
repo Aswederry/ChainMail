@@ -919,7 +919,7 @@ public sealed class MeshNode : IDisposable
         PeerStatus status;
         string path;
         string? publicEndpoint = null;
-        if (alive && peer.Paths.IsDirectActive(now, t.DirectPathTimeoutMs))
+        if (alive && peer.IsDirectUsable(now, t))
         {
             IPv4Endpoint endpoint = peer.Paths.Direct;
             status = PeerStatus.Direct;

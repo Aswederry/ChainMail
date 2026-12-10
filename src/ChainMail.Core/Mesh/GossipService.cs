@@ -646,7 +646,7 @@ internal sealed class GossipService(MeshContext ctx)
         _neighborRttScratch.Clear();
         foreach (Peer peer in network.Peers.Values)
         {
-            if (peer.IsAlive(now, T.SessionTimeoutMs) && peer.Paths.IsDirectActive(now, T.DirectPathTimeoutMs))
+            if (peer.IsAlive(now, T.SessionTimeoutMs) && peer.IsDirectUsable(now, T))
             {
                 _neighborsScratch.Add(peer.Id);
                 _neighborRttScratch.Add(peer.SmoothedRttMs);

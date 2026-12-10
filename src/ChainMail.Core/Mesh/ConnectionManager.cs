@@ -201,6 +201,7 @@ internal sealed class ConnectionManager(MeshContext ctx)
         RandomNumberGenerator.Fill(tokenBytes);
         long token = BinaryPrimitives.ReadInt64LittleEndian(tokenBytes);
         peer.RecordSentPing(token, now);
+        peer.LastPingAt = now;
         peer.NextPingAt = now + T.PingIntervalMs;
 
         Span<byte> buffer = Scratch.Build;
@@ -248,7 +249,12 @@ internal sealed class ConnectionManager(MeshContext ctx)
             return;
         }
 
-        if (now >= peer.NextPingAt)
+        // While a game is sending, a silence gets checked at once instead of at the next routine ping, so a
+        // broken path is noticed in seconds.
+        bool checkSilence = now - peer.LastDataSent < T.ActiveSendWindowMs &&
+                            now - peer.LastReceive > T.ActiveSilenceMs &&
+                            now - peer.LastPingAt >= T.ActivePingIntervalMs;
+        if (now >= peer.NextPingAt || checkSilence)
         {
             SendPing(peer, now);
             if (!peer.PeerHasOurHello && peer.HelloResendsLeft > 0)

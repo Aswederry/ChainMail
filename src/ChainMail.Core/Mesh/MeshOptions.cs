@@ -19,6 +19,17 @@ public sealed class MeshTimings
     public int HelloTimeoutMs { get; init; } = 25_000;
     public int SessionTimeoutMs { get; init; } = 35_000;
     public int DirectPathTimeoutMs { get; init; } = 25_000;
+
+    /// <summary>A member counts as being played with (data sent to it) for this long after the last packet.</summary>
+    public int ActiveSendWindowMs { get; init; } = 2_000;
+
+    /// <summary>While playing, nothing heard back for this long starts a ping every <see cref="ActivePingIntervalMs"/>.</summary>
+    public int ActiveSilenceMs { get; init; } = 1_500;
+
+    public int ActivePingIntervalMs { get; init; } = 1_000;
+
+    /// <summary>While playing, a direct path silent this long counts as broken and a relay is used.</summary>
+    public int ActiveDirectTimeoutMs { get; init; } = 6_000;
     public int HandshakeRetryFastMs { get; init; } = 2_000;
     public int HandshakeFastAttempts { get; init; } = 15;
     public int HandshakeRetrySlowMs { get; init; } = 15_000;

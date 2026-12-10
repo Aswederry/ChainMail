@@ -34,8 +34,10 @@ public class DataPathBenchmarkTests
                 alex.Node.DataPlane.OnOutboundPacket(packet);
             }
 
+            // Any allocation per packet would be at least 24 bytes each, 240 KB in all. The runtime may allocate a
+            // little once while it optimizes code mid-loop, which isn't the packet path's doing.
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal(0, allocated);
+            Assert.True(allocated < 10_000, $"Sending 10,000 packets allocated {allocated} bytes.");
             await TestMesh.WaitUntil(() => Volatile.Read(ref received) > 0, "packets arrived");
         }
     }

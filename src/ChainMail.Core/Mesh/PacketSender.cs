@@ -54,7 +54,7 @@ internal sealed class PacketSender(UdpTransport transport, MeshTimings timings)
         long now = Environment.TickCount64;
         PeerPaths paths = peer.Paths;
         IPv4Endpoint direct = paths.Direct;
-        if (!direct.IsEmpty && paths.IsDirectActive(now, timings.DirectPathTimeoutMs))
+        if (!direct.IsEmpty && peer.IsDirectUsable(now, timings))
         {
             return SealAndSend(session, plaintext, direct, Scratch.Seal);
         }
@@ -81,7 +81,7 @@ internal sealed class PacketSender(UdpTransport transport, MeshTimings timings)
     {
         Session? session = peer.Current;
         long now = Environment.TickCount64;
-        if (session is null || !peer.Paths.IsDirectActive(now, timings.DirectPathTimeoutMs))
+        if (session is null || !peer.IsDirectUsable(now, timings))
         {
             return false;
         }
@@ -99,7 +99,7 @@ internal sealed class PacketSender(UdpTransport transport, MeshTimings timings)
     }
 
     public bool CanRelayThrough(Peer relay, long now) =>
-        relay.Current is not null && relay.Paths.IsDirectActive(now, timings.DirectPathTimeoutMs);
+        relay.Current is not null && relay.IsDirectUsable(now, timings);
 
     private bool SendViaRelay(Session session, NodeId destination, ReadOnlySpan<byte> plaintext, Peer relay)
     {
