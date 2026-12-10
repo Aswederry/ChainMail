@@ -35,7 +35,19 @@ internal sealed class MeshNetwork(NetworkId id, string name)
     private Func<NodeId, MemberRecord?>? _knownRecordLookup;
 
     public NetworkId Id { get; } = id;
-    public string Name { get; set; } = name;
+    private string _name = Remember(name);
+
+    public string Name
+    {
+        get => _name;
+        set => _name = Remember(value);
+    }
+
+    private static string Remember(string name)
+    {
+        Diagnostics.SeenNames.Add(name);
+        return name;
+    }
 
     /// <summary>The network key every member holds. Empty while joining.</summary>
     public byte[] Psk { get; private set; } = [];

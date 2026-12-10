@@ -22,7 +22,7 @@ internal static class DiagnosticsReport
     public static string Build(MainWindowViewModel main)
     {
         NodeSnapshot snapshot = main.GetSnapshot();
-        var redactor = new Redactor(Environment.UserName);
+        var redactor = new Redactor(Environment.UserName, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         redactor.AddName(snapshot.DisplayName, "[this computer]");
 
         var members = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -35,6 +35,17 @@ internal static class DiagnosticsReport
                 {
                     members[member.Name] = redactor.AddName(member.Name, $"Member {members.Count + 1}");
                 }
+            }
+        }
+
+        // Names no longer in the lists (members who left, networks left, earlier names, devices, adapters)
+        // can still be in the log.
+        int other = 0;
+        foreach (string name in SeenNames.GetAll())
+        {
+            if (!redactor.HasName(name))
+            {
+                redactor.AddName(name, $"[name {++other}]");
             }
         }
 

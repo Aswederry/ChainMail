@@ -475,9 +475,11 @@ public sealed class MeshNode : IDisposable
     /// </summary>
     public async Task<ConnectionCheck> CheckConnectionAsync(CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(_stopping, this);
         int answers = await _ctx.Candidates.QueryStunAsync(cancellationToken).ConfigureAwait(false);
         lock (_ctx.Sync)
         {
+            ObjectDisposedException.ThrowIf(_stopping, this); // switched off meanwhile: no answers isn't the router's fault
             NatBehavior nat = _ctx.NatInfo.Refresh();
             IPv4Endpoint? publicEndpoint = _ctx.PublicAddresses.GetFresh(60_000) is { Length: > 0 } fresh ? fresh[0] : null;
             return new ConnectionCheck(answers, publicEndpoint?.ToString(), nat, LocalEndpoint.Port);

@@ -37,6 +37,16 @@ public class NatCheckTests
     }
 
     [Fact]
+    public void WhatMembersSay_IsNotWhatWeTellOthers()
+    {
+        var tracker = new PublicAddressTracker();
+        tracker.Report(Ep("81.2.69.160:40001"), "peer:x", PublicAddressSource.Peer);
+        tracker.Report(Ep("81.2.69.160:40999"), "peer:y", PublicAddressSource.Peer); // perhaps one of them lying
+        Assert.Equal(NatBehavior.Symmetric, tracker.Classify(60_000));
+        Assert.Equal(NatBehavior.Unknown, tracker.Classify(60_000, stunOnly: true));
+    }
+
+    [Fact]
     public void NatInfo_ReadsUnknownValuesAsUnknown()
     {
         Span<byte> buffer = stackalloc byte[8];

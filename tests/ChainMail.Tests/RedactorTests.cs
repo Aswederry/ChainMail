@@ -23,6 +23,19 @@ public class RedactorTests
     }
 
     [Fact]
+    public void NamesGoFirst_AndLabelsAreNeverRewritten()
+    {
+        var redactor = new Redactor("pat", @"C:\Users\pat.CONTOSO");
+        redactor.AddName("Member", "Member 1");          // a name that is also a label word
+        redactor.AddName("Ben-1a2b3c4d", "Member 2");    // a name holding something that looks like an id
+        redactor.AddName("member", "Member 9");          // the same name again keeps its first label
+
+        Assert.Equal("Member 1 met Member 2.", redactor.Apply("Member met Ben-1a2b3c4d."));
+        Assert.Equal("reached at [public address].", redactor.Apply("reached at 8.8.8.8."));
+        Assert.Equal(@"log in %USERPROFILE%\AppData", redactor.Apply(@"log in C:\Users\pat.CONTOSO\AppData"));
+    }
+
+    [Fact]
     public void KeepsVersionsAndShortNumbers()
     {
         var redactor = new Redactor();

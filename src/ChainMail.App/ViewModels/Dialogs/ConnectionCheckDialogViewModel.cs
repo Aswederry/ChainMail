@@ -125,6 +125,13 @@ public sealed partial class ConnectionCheckDialogViewModel : DialogViewModel, ID
         catch (OperationCanceledException) when (_disposed)
         {
         }
+        catch (ObjectDisposedException)
+        {
+            if (!_disposed)
+            {
+                CheckResult = Strings.Check_ChainMailOff;
+            }
+        }
         catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException)
         {
             if (!_disposed)

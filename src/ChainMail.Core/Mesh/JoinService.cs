@@ -300,6 +300,7 @@ internal sealed class JoinService(MeshContext ctx) : IDisposable
             {
                 if (local.Overlaps(welcome.SubnetBase, 16))
                 {
+                    Diagnostics.SeenNames.Add(local.Adapter);
                     ctx.Log.Warn(Loc.F(CoreStrings.Join_RangeOverlapsWide, IPv4.Format(welcome.SubnetBase) + "/16", local, local.Adapter));
                     break;
                 }

@@ -60,6 +60,7 @@ internal sealed class Peer
         Network = network;
         Id = record.Id;
         _record = record;
+        Diagnostics.SeenNames.Add(record.Name);
         Paths.SetRecordCandidates(record.Candidates);
         DisconnectedAt = now;
         NextHandshakeAt = now;
@@ -76,6 +77,7 @@ internal sealed class Peer
         set
         {
             _record = value;
+            Diagnostics.SeenNames.Add(value.Name);
             _cachedDisplayName = null;
             Paths.SetRecordCandidates(value.Candidates);
         }

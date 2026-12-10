@@ -202,6 +202,7 @@ internal sealed class ShareService(MeshContext ctx, IPAddress? listenOverrideFor
                 : ex.Message;
             if (!_problems.TryGetValue(key, out var earlier) || earlier.Problem != problem)
             {
+                SeenNames.Add(share.Name);
                 ctx.Log.Warn(Loc.F(CoreStrings.Share_StartFailed, share.Name, network.Name, problem));
             }
 
@@ -211,6 +212,7 @@ internal sealed class ShareService(MeshContext ctx, IPAddress? listenOverrideFor
 
         _problems.Remove(key);
         _running[key] = new Running(share, tcp, udp);
+        SeenNames.Add(share.Name);
         ctx.Log.Info(Loc.F(CoreStrings.Share_Started, share.Name, network.Name, share.Port));
     }
 

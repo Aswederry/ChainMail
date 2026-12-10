@@ -221,6 +221,7 @@ internal sealed class InviteService(MeshContext ctx) : IDisposable
             invite.PunchUntil = now + ctx.Timings.InvitePunchDurationMs;
             invite.NextPunch = now;
             Punch(invite);
+            SeenNames.Add(cleanName);
             ctx.Log.Info(Loc.F(CoreStrings.Invite_Connecting, invite.Network.Name, cleanName.Length > 0 ? cleanName : reply.JoinerId.ToShortString(), string.Join(", ", validCandidates)));
             joinerId = reply.JoinerId;
             return cleanName;

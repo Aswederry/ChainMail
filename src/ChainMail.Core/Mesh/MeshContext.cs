@@ -73,7 +73,17 @@ internal sealed class MeshContext
     /// <summary>Address ranges of every network, switched off or not.</summary>
     public IEnumerable<uint> AllSubnets => Networks.Values.Concat(PausedNetworks.Values).Select(static n => n.SubnetBase);
 
-    public string DisplayName { get; set; } = "";
+    private string _displayName = "";
+
+    public string DisplayName
+    {
+        get => _displayName;
+        set
+        {
+            _displayName = value;
+            Diagnostics.SeenNames.Add(value);
+        }
+    }
     public IReadOnlyList<string> StunServers { get; set; } = [];
     public bool ConfigDirty { get; private set; }
 

@@ -31,7 +31,8 @@ internal sealed class NatInfoService(MeshContext ctx)
     /// <summary>Re-reads the observations and tells members if the answer changed. Call under the node lock.</summary>
     public NatBehavior Refresh()
     {
-        NatBehavior seen = ctx.PublicAddresses.Classify(ObservationWindowMs);
+        // STUN only: members' reports would let one member make us look symmetric to every network.
+        NatBehavior seen = ctx.PublicAddresses.Classify(ObservationWindowMs, stunOnly: true);
         if (seen != NatBehavior.Unknown && seen != Current)
         {
             Current = seen;

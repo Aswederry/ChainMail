@@ -148,8 +148,14 @@ public sealed class PublicAddressTracker
     /// observers see different ports, <see cref="NatBehavior.Normal"/> when at least two agree on the same
     /// address and port (STUN preferred when fresh), and <see cref="NatBehavior.Unknown"/> otherwise.
     /// </summary>
-    public NatBehavior Classify(long maxAgeMs)
+    /// <param name="stunOnly">Use STUN answers only, which a member can't fake: for what is told to other members.</param>
+    public NatBehavior Classify(long maxAgeMs, bool stunOnly = false)
     {
+        if (stunOnly)
+        {
+            return ClassifyFromStun(maxAgeMs);
+        }
+
         if (LooksSymmetric(maxAgeMs))
         {
             return NatBehavior.Symmetric;
@@ -185,6 +191,39 @@ public sealed class PublicAddressTracker
             }
 
             return agreeing >= 2 ? NatBehavior.Normal : NatBehavior.Unknown;
+        }
+    }
+
+    private NatBehavior ClassifyFromStun(long maxAgeMs)
+    {
+        long now = Environment.TickCount64;
+        lock (_gate)
+        {
+            IPv4Endpoint first = default;
+            int count = 0;
+            bool samePort = true;
+            foreach (ReportEntry report in _reports.Values)
+            {
+                if (report.Source != PublicAddressSource.Stun || now - report.At > maxAgeMs)
+                {
+                    continue;
+                }
+
+                if (count++ == 0)
+                {
+                    first = report.Endpoint;
+                }
+                else if (report.Endpoint.Address == first.Address && report.Endpoint.Port != first.Port)
+                {
+                    return NatBehavior.Symmetric;
+                }
+                else
+                {
+                    samePort &= report.Endpoint == first;
+                }
+            }
+
+            return count >= 2 && samePort ? NatBehavior.Normal : NatBehavior.Unknown;
         }
     }
 
