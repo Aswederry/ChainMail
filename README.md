@@ -24,6 +24,8 @@ A network is created by one of its future members. To admit another person, an e
 
 Members who join later are introduced to the rest of the network automatically, so each newcomer needs to exchange codes with only one existing member.
 
+Members find each other again on their own after a restart, using the addresses they last knew. If the internet addresses of every member changed while they were apart, for example because their routers were restarted, they may no longer be able to find one another; a network in this state shows a notice after a few minutes. Any member can then create a reconnect code from the network's Reconnect button and send it to another member, who enters it where invite codes are entered. Reconnect codes work like invite codes, including the reply in the other direction when needed, but they admit no one: they are accepted only by members of the same network and only tell them where the sender can be reached. Once two members are connected again, the others usually follow automatically.
+
 ### Names
 
 Members can be reached by name as well as by address. Each member's display name, reduced to lowercase letters, digits and hyphens, is available as `name.network.chainmail`, and also as `name.chainmail` when no other network has a member of that name; for example, a member called Sam in a network called LAN party is `sam.chainmail` or `sam.lan-party.chainmail`. The names can be used wherever an application accepts a host name, such as the direct-connect field of a game. ChainMail answers these names itself, on the loopback address 127.77.77.77, and directs Windows to send it only names ending in `.chainmail` through a Name Resolution Policy Table rule; all other name lookups are unaffected.
@@ -46,6 +48,12 @@ ChainMail can be switched off without leaving its networks. While off, it discon
 
 When members come online or go offline, ChainMail shows a Windows notification, optionally accompanied by a short chime whose volume is set in Settings. The chime is not played while a full-screen application, such as a game, is running.
 
+### Troubleshooting
+
+Each member's menu offers a connection check, which explains whether that member is connected directly, through another member or not at all, and the likely reason. It describes in particular routers that use a different public port for every destination (symmetric NAT), which prevent some direct connections. Members running version 0.6 or later tell each other how their routers behave in this respect, without sharing any address. The check can also ask the STUN servers how they see the computer.
+
+Settings can save a diagnostics file describing ChainMail's state, its networks and its recent activity, to be sent when asking for help. Member and network names in it are replaced by labels such as "Member 2", and public internet addresses, identifiers, `.chainmail` names and codes are removed. The file is only saved where the user chooses.
+
 To limit accidental disclosure, for example during screen sharing or streaming, public IP addresses are hidden in the interface until clicked. This applies to the user's own address, the addresses of other members, and addresses in the activity log.
 
 ChainMail can optionally add itself to the Start menu (for all users of the computer, whose Start menu only administrators can change) and start when the user signs in to Windows. Because Windows does not start applications that require administrator rights from its ordinary startup list, the latter is implemented as a Task Scheduler task for that user, which starts the program in the notification area.
@@ -64,11 +72,11 @@ ChainMail is designed to operate without infrastructure of its own. The function
 
 ### Discovery and connection
 
-Invite and reply codes take the place of a matchmaking server. Each code contains the sender's public key, the network addresses at which the sender can be reached, and a single-use secret.
+Invite and reply codes take the place of a matchmaking server. Each code contains the sender's public key, the network addresses at which the sender can be reached, and a single-use secret. Reconnect codes contain the network's identifier, the sender's identifier and addresses, and an expiry time, and are authenticated with the network key.
 
 Most home internet connections sit behind network address translation (NAT), which ordinarily prevents incoming connections. ChainMail establishes direct connections through NAT by UDP hole punching: both computers send packets to one another at the same time, causing each router to accept the other's traffic as replies. Universal Plug and Play (UPnP) and other mechanisms that alter router configuration are not used.
 
-To learn its public address, a computer queries public STUN servers (by default those operated by Cloudflare and Google, configurable in the settings). These queries are made only while an invite is being created or answered. STUN servers do not relay or observe any network traffic.
+To learn its public address, a computer queries public STUN servers (by default those operated by Cloudflare and Google, configurable in the settings). These queries are made only while an invite or reconnect code is being created or answered, or when the user runs a connection check. STUN servers do not relay or observe any network traffic.
 
 ### Mesh and relaying
 
@@ -86,7 +94,7 @@ Every member holds a shared network key, which is required to connect. Roles and
 
 ChainMail runs only on 64-bit Windows 10 and Windows 11 and supports only IPv4.
 
-Some networks assign a different public port to every destination, a behavior known as symmetric NAT; examples include some mobile hotspots, carrier-grade NAT deployments and corporate networks. Two computers that are both behind symmetric NAT cannot connect directly, although they can still communicate if a third member can reach both of them.
+Some networks assign a different public port to every destination, a behavior known as symmetric NAT; examples include some mobile hotspots, carrier-grade NAT deployments and corporate networks. A computer behind symmetric NAT cannot connect directly to another behind symmetric NAT, nor to one whose router accepts replies only from the exact address and port it sent to (a port-restricted router). Such computers can still communicate if a third member can reach both of them, and the connection check reports when this is the cause.
 
 When run without administrator rights, ChainMail can manage networks but cannot create its virtual adapter, so applications on that computer cannot reach other members.
 

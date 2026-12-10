@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>0.5.1</Version>
+    <Version>0.6.0</Version>
     <Product>ChainMail</Product>
     <Copyright>ChainMail contributors</Copyright>
   </PropertyGroup>
