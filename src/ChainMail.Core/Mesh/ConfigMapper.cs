@@ -36,6 +36,8 @@ internal static class ConfigMapper
             StunServers = settings.StunServers.ToList(),
             PreferAdapterForBroadcast = settings.PreferAdapterForBroadcast,
             MarkAdapterPrivate = settings.MarkAdapterPrivate,
+            LastPublicEndpoints = ctx.Gossip.LastPublic.Select(static e => e.ToString()).ToList(),
+            LastPublicAt = ctx.Gossip.LastPublicAt,
         };
 
         foreach (MeshNetwork network in ctx.Networks.Values.Concat(ctx.PausedNetworks.Values))
@@ -88,6 +90,13 @@ internal static class ConfigMapper
     /// <summary>Rebuilds networks and members from saved config. Call under the node lock.</summary>
     public static void Restore(MeshContext ctx, AppConfig config)
     {
+        ctx.Gossip.RememberPublic(
+            config.LastPublicEndpoints
+                .Select(static e => IPv4Endpoint.TryParse(e, out IPv4Endpoint ep) ? ep : default)
+                .Where(static e => e.IsPublicUnicast)
+                .Take(2)
+                .ToArray(),
+            config.LastPublicAt);
         long now = MeshContext.Now;
         var usedSubnets = new HashSet<uint>();
         foreach (NetworkConfig saved in config.Networks)

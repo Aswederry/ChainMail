@@ -105,9 +105,38 @@ internal sealed class GossipService(MeshContext ctx)
         _neighborsDirty = true;
     }
 
+    /// <summary>How long a public address that nobody has confirmed since is still advertised.</summary>
+    private static readonly TimeSpan KeepPublicFor = TimeSpan.FromDays(1);
+
+    /// <summary>The public address(es) last seen, and when; saved so they survive a restart.</summary>
+    public IPv4Endpoint[] LastPublic { get; private set; } = [];
+
+    public DateTimeOffset? LastPublicAt { get; private set; }
+
+    /// <summary>Restores what was saved. Call under the node lock, before <see cref="RefreshOwnCandidates"/>.</summary>
+    public void RememberPublic(IPv4Endpoint[] endpoints, DateTimeOffset? at)
+    {
+        LastPublic = endpoints.Length > 0 && at is not null ? endpoints : [];
+        LastPublicAt = LastPublic.Length > 0 ? at : null;
+    }
+
     public void RefreshOwnCandidates()
     {
         IPv4Endpoint[] current = ctx.Candidates.GetCurrent();
+        IPv4Endpoint[] seenPublic = Array.FindAll(current, static e => e.IsPublicUnicast);
+        DateTimeOffset utcNow = DateTimeOffset.UtcNow;
+        if (seenPublic.Length > 0)
+        {
+            bool changed = !seenPublic.AsSpan().SequenceEqual(LastPublic);
+            LastPublic = seenPublic;
+            if (changed || LastPublicAt is null || utcNow - LastPublicAt > TimeSpan.FromHours(1))
+            {
+                LastPublicAt = utcNow;
+                ctx.MarkDirty();
+            }
+        }
+
+        IPv4Endpoint[] remembered = LastPublicAt is { } at && utcNow - at < KeepPublicFor ? LastPublic : [];
         foreach (MeshNetwork network in ctx.Networks.Values)
         {
             if (network.IsJoining)
@@ -115,7 +144,7 @@ internal sealed class GossipService(MeshContext ctx)
                 continue;
             }
 
-            IPv4Endpoint[] candidates = KeepLastPublic(current, network.Self.Candidates);
+            IPv4Endpoint[] candidates = KeepLastPublic(current, remembered);
             if (!network.Self.Candidates.AsSpan().SequenceEqual(candidates))
             {
                 UpdateSelf(network, r => r with { Candidates = candidates });
@@ -128,16 +157,18 @@ internal sealed class GossipService(MeshContext ctx)
     /// nobody connected), keeps advertising the last one we knew instead of dropping it. Otherwise members
     /// would save a record with only LAN addresses, and could no longer find us if we were the one they had to
     /// reach. A stale address costs one wasted packet per attempt; a missing one can lose the network.
+    /// Kept for at most a day without confirmation, which also bounds what a member could make stick by
+    /// reporting a false address.
     /// </summary>
-    internal static IPv4Endpoint[] KeepLastPublic(IPv4Endpoint[] current, IPv4Endpoint[] previous)
+    internal static IPv4Endpoint[] KeepLastPublic(IPv4Endpoint[] current, IPv4Endpoint[] remembered)
     {
-        if (Array.Exists(current, static e => e.IsPublicUnicast) || !Array.Exists(previous, static e => e.IsPublicUnicast))
+        if (Array.Exists(current, static e => e.IsPublicUnicast) || !Array.Exists(remembered, static e => e.IsPublicUnicast))
         {
             return current;
         }
 
         var combined = new List<IPv4Endpoint>(MemberRecord.MaxCandidates);
-        foreach (IPv4Endpoint endpoint in previous)
+        foreach (IPv4Endpoint endpoint in remembered)
         {
             if (endpoint.IsPublicUnicast && combined.Count < KeptPublicAddresses)
             {

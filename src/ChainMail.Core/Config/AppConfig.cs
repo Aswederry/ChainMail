@@ -34,6 +34,20 @@ public sealed class AppConfig
 
     public bool PreferAdapterForBroadcast { get; set; } = true;
 
+    private List<string> _lastPublicEndpoints = [];
+
+    /// <summary>
+    /// The public address(es) this computer was last seen at, kept advertised after a restart until a new
+    /// one is known, so that members can still find it. Ignored once <see cref="LastPublicAt"/> is a day old.
+    /// </summary>
+    public List<string> LastPublicEndpoints
+    {
+        get => _lastPublicEndpoints;
+        set => _lastPublicEndpoints = value ?? [];
+    }
+
+    public DateTimeOffset? LastPublicAt { get; set; }
+
     public bool MarkAdapterPrivate { get; set; } = true;
 
     public List<NetworkConfig> Networks
@@ -45,6 +59,7 @@ public sealed class AppConfig
     internal void Normalize()
     {
         _stunServers.RemoveAll(static s => s is null);
+        _lastPublicEndpoints.RemoveAll(static s => s is null);
         _networks.RemoveAll(static n => n is null);
         foreach (NetworkConfig network in _networks)
         {

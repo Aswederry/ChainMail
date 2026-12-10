@@ -29,6 +29,35 @@ public class ReconnectTests
         Assert.Equal(lan, GossipService.KeepLastPublic(lan, lan));
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(48, false)]
+    public async Task LastPublicAddress_SurvivesARestart_ForADay(int hoursAgo, bool kept)
+    {
+        IPv4Endpoint lastPublic = Ep("81.2.69.160:40000");
+        NetworkId net;
+        IConfigStore store;
+        using (var alex = new TestNode("Alex"))
+        {
+            net = alex.Node.CreateNetwork("LAN party");
+            lock (alex.Node.Context.Sync)
+            {
+                alex.Node.Context.Gossip.RememberPublic([lastPublic], DateTimeOffset.UtcNow.AddHours(-hoursAgo));
+                alex.Node.Context.MarkDirty();
+            }
+
+            await Task.Delay(400);
+            store = alex.Store;
+        }
+
+        using var restarted = new TestNode("Alex", store);
+        MeshContext ctx = restarted.Node.Context;
+        lock (ctx.Sync)
+        {
+            Assert.Equal(kept, ctx.Networks[net].Self.Candidates.Contains(lastPublic));
+        }
+    }
+
     [Fact]
     public void WorkingAddress_IsSaved_BesideTheSignedRecord()
     {

@@ -180,6 +180,8 @@ public sealed class FileConfigStore(string path) : IConfigStore
             UdpPort = source.UdpPort is >= 0 and <= 65535 ? source.UdpPort : AppConfig.DefaultUdpPort,
             StunServers = new List<string>(source.StunServers),
             PreferAdapterForBroadcast = source.PreferAdapterForBroadcast,
+            LastPublicEndpoints = new List<string>(source.LastPublicEndpoints),
+            LastPublicAt = source.LastPublicAt,
             MarkAdapterPrivate = source.MarkAdapterPrivate,
             Networks = new List<NetworkConfig>(source.Networks.Count),
         };
