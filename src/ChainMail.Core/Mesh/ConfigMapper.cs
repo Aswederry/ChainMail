@@ -73,12 +73,12 @@ internal static class ConfigMapper
 
             foreach (Peer peer in network.Peers.Values)
             {
-                saved.Members.Add(ToConfig(peer.Record, peer.Paths.GetCandidates()));
+                saved.Members.Add(ToConfig(peer.Record, peer.Paths.GetCandidates(), peer.Paths.Direct));
             }
 
             foreach (MemberRecord tombstone in network.Tombstones.Values)
             {
-                saved.Members.Add(ToConfig(tombstone, []));
+                saved.Members.Add(ToConfig(tombstone, [], default));
             }
 
             config.Networks.Add(saved);
@@ -344,7 +344,8 @@ internal static class ConfigMapper
     /// <summary>How many addresses outside a member's record are saved for it.</summary>
     private const int MaxRecent = 4;
 
-    internal static MemberConfig ToConfig(MemberRecord record, List<IPv4Endpoint> endpoints) => new()
+    /// <param name="direct">The address the session last ran over: saved beside a signed record when the record lacks it.</param>
+    internal static MemberConfig ToConfig(MemberRecord record, List<IPv4Endpoint> endpoints, IPv4Endpoint direct) => new()
     {
         Id = record.Id.ToString(),
         StaticKey = Convert.ToBase64String(record.StaticKey),
@@ -359,10 +360,11 @@ internal static class ConfigMapper
             : endpoints.Take(MemberRecord.MaxCandidates))
             .Select(e => e.ToString())
             .ToList(),
-        // The working address and other learned ones, which a signed record's candidates may lack (the
-        // record may hold only LAN addresses, or an old public one).
-        Recent = record.IsSigned
-            ? endpoints.Where(e => Array.IndexOf(record.Candidates, e) < 0).Take(MaxRecent).Select(e => e.ToString()).ToList()
+        // The address that actually worked, which a signed record's candidates may lack (the record may hold
+        // only LAN addresses, or an old public one). Only an authenticated session's address: hints learned
+        // from punch packets alone could be replayed by anyone who saw one, so they aren't kept.
+        Recent = record.IsSigned && direct.IsValid && Array.IndexOf(record.Candidates, direct) < 0
+            ? [direct.ToString()]
             : [],
     };
 }

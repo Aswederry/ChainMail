@@ -75,7 +75,7 @@ public class ReconnectTests
 
         // The session ran over a public address the record doesn't list (it was signed with LAN addresses only).
         List<IPv4Endpoint> known = [Ep("81.2.69.160:41000"), Ep("192.168.1.20:37373")];
-        MemberConfig saved = ConfigMapper.ToConfig(record, known);
+        MemberConfig saved = ConfigMapper.ToConfig(record, known, known[0]);
 
         Assert.Equal(["192.168.1.20:37373"], saved.Endpoints); // exactly as signed
         Assert.Equal(["81.2.69.160:41000"], saved.Recent);

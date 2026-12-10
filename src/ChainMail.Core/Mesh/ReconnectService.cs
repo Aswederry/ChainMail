@@ -32,6 +32,9 @@ internal sealed class ReconnectService(MeshContext ctx)
         public required IPv4Endpoint[] Endpoints { get; init; }
         public required long Until { get; init; }
         public required TaskCompletionSource<bool> Done { get; init; }
+
+        /// <summary>Earlier attempts for the same member, which this one replaced: they end with its result.</summary>
+        public List<TaskCompletionSource<bool>> Replaced { get; } = [];
         public long NextPunch { get; set; }
     }
 
@@ -71,12 +74,14 @@ internal sealed class ReconnectService(MeshContext ctx)
             peer.Paths.AddHints(endpoints);
 
             long now = MeshContext.Now;
+            List<TaskCompletionSource<bool>> replaced = [];
             _targets.RemoveAll(t =>
             {
                 bool same = t.Network == network && t.PeerId == from;
                 if (same)
                 {
-                    t.Done.TrySetResult(false);
+                    replaced.Add(t.Done);
+                    replaced.AddRange(t.Replaced);
                 }
 
                 return same;
@@ -86,10 +91,12 @@ internal sealed class ReconnectService(MeshContext ctx)
             if (peer.IsAlive(now, T.SessionTimeoutMs))
             {
                 done.TrySetResult(true);
+                replaced.ForEach(static d => d.TrySetResult(true));
             }
             else
             {
-                _targets.Add(new Target
+                Target target;
+                _targets.Add(target = new Target
                 {
                     Network = network,
                     PeerId = from,
@@ -99,6 +106,7 @@ internal sealed class ReconnectService(MeshContext ctx)
                     Until = now + T.ReconnectPunchDurationMs,
                     Done = done,
                 });
+                target.Replaced.AddRange(replaced);
 
                 // Try at once and quickly, whichever side would normally wait for the other.
                 peer.HandshakeAttempts = 0;
@@ -118,9 +126,9 @@ internal sealed class ReconnectService(MeshContext ctx)
         List<NetworkId>? expired = null;
         foreach ((NetworkId id, long until) in _offers)
         {
-            if (now >= until || !ctx.Networks.ContainsKey(id))
+            if (now >= until || !ctx.Networks.TryGetValue(id, out MeshNetwork? offered) || AllConnected(offered, now))
             {
-                (expired ??= []).Add(id);
+                (expired ??= []).Add(id); // expired, gone, or everyone is back: no more STUN for it
             }
             else
             {
@@ -175,11 +183,25 @@ internal sealed class ReconnectService(MeshContext ctx)
         }
     }
 
+    private bool AllConnected(MeshNetwork network, long now)
+    {
+        foreach (Peer peer in network.PeerArray)
+        {
+            if (!peer.IsAlive(now, T.SessionTimeoutMs))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private void Finish(int index, bool connected)
     {
         Target target = _targets[index];
         _targets.RemoveAt(index);
         target.Done.TrySetResult(connected);
+        target.Replaced.ForEach(d => d.TrySetResult(connected));
         if (connected)
         {
             ctx.Log.Info(Loc.F(CoreStrings.Reconnect_Connected, target.Network.Peers.TryGetValue(target.PeerId, out Peer? peer) ? peer.Record.Name : "", target.Network.Name));

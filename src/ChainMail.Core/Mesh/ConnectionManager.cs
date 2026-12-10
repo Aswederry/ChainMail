@@ -365,6 +365,25 @@ internal sealed class ConnectionManager(MeshContext ctx)
                 return;
             }
 
+            if (tagKey.Kind == TagKeyKind.OldNetworkKey)
+            {
+                // A member who missed a key change (or uses a reconnect code made with the key they still have).
+                if (ctx.Networks.TryGetValue(tagKey.NetworkId, out MeshNetwork? network) &&
+                    network.OldKeyMembers.Contains(sender) &&
+                    !network.IsRemoved(sender) &&
+                    network.Peers.TryGetValue(sender, out Peer? peer) &&
+                    !peer.IsAlive(now, T.SessionTimeoutMs) &&
+                    now >= peer.OldKeyRefusedUntil &&
+                    peer.Paths.AddHint(from) &&
+                    now - peer.LastPunchResetAt >= T.HandshakeRetryFastMs)
+                {
+                    peer.LastPunchResetAt = now;
+                    peer.NextHandshakeAt = Math.Min(peer.NextHandshakeAt, now);
+                }
+
+                return;
+            }
+
             if (tagKey.Kind == TagKeyKind.IncomingJoin)
             {
                 ctx.Joins.OnPunch(tag, sender, from);
