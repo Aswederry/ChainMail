@@ -14,7 +14,9 @@
 
 ## Overview
 
-Each computer that joins a ChainMail network receives a virtual network adapter with a private address in the `10.0.0.0/8` range. Applications on that computer see the other members of the network as machines on the same LAN and can reach them at those addresses. ChainMail also forwards UDP broadcast and multicast traffic, which many games use to discover sessions on a local network; for example, Minecraft's list of "LAN worlds" works between members as it would on a physical LAN.
+Each computer that joins a ChainMail network receives a virtual network adapter with a private address in the `10.0.0.0/8` range. Applications on that computer see the other members of the network as machines on the same LAN and can reach them at those addresses. ChainMail also forwards UDP broadcast and multicast traffic, which many games use to discover sessions on a local network; for example, Minecraft's list of "LAN worlds" works between members as it would on a physical LAN. A computer in several networks sends this traffic to the members of all of them, each from its address in that network. Windows' own discovery traffic, such as multicast DNS, LLMNR, SSDP and NetBIOS name lookups, is not forwarded, as it is not used by games and would reveal the computer's name to other members.
+
+Windows sends broadcasts and multicast that an application does not direct to a particular adapter through only one adapter. By default ChainMail asks Windows to prefer its adapter, so that games find members; while it is on, such traffic therefore does not reach other computers on the local network, and a game hosted on the computer may not appear to them. Clearing "Send local network discovery (broadcasts) through ChainMail" in Settings reverses this.
 
 The program is distributed as a single self-contained executable of about 25 MB. It requires administrator rights, because creating the virtual adapter is a privileged operation.
 

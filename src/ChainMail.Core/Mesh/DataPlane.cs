@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using ChainMail.Core.Buffers;
 using ChainMail.Core.Net;
 using ChainMail.Core.Tunnel;
 
@@ -166,29 +167,65 @@ internal sealed class DataPlane(MeshContext ctx) : ITunnelPacketHandler
             return;
         }
 
-        // LAN discovery traffic (broadcast / multicast): fan out to every member of the sender's network.
-        uint source = BinaryPrimitives.ReadUInt32BigEndian(packet[12..]);
-        foreach (MeshNetwork network in _networks)
+        int headerLength = (packet[0] & 0x0F) * 4;
+        if (headerLength < 20 || packet.Length < headerLength || Discovery.IsSystemChatter(packet, headerLength))
         {
-            if (network.MyIp != source)
+            return;
+        }
+
+        // LAN discovery traffic (broadcast / multicast) goes to every member. Windows sends it through the
+        // adapter once, from one of its addresses, so for "everyone" (255.255.255.255 and multicast) each other
+        // network gets a copy from our address in that network, which is where its members' replies come to.
+        // A broadcast to one network's own range stays in that network.
+        uint source = BinaryPrimitives.ReadUInt32BigEndian(packet[12..]);
+        MeshNetwork[] networks = _networks;
+        bool fromUs = false;
+        foreach (MeshNetwork network in networks)
+        {
+            fromUs |= network.MyIp == source;
+        }
+
+        if (!fromUs)
+        {
+            return;
+        }
+
+        bool toEveryone = isMulticast || destination == IPv4.LimitedBroadcast;
+        foreach (MeshNetwork network in networks)
+        {
+            ReadOnlySpan<byte> copy;
+            if (network.MyIp == source)
+            {
+                if (!toEveryone && destination != network.BroadcastAddress)
+                {
+                    continue;
+                }
+
+                copy = packet;
+            }
+            else if (toEveryone && network.CanDeliverData)
+            {
+                Span<byte> buffer = Scratch.Build;
+                int length = Discovery.CopyWithSource(packet, headerLength, network.MyIp, buffer);
+                if (length == 0)
+                {
+                    continue;
+                }
+
+                copy = buffer[..length];
+            }
+            else
             {
                 continue;
             }
 
-            if (!isMulticast && destination != IPv4.LimitedBroadcast && destination != network.BroadcastAddress)
-            {
-                return;
-            }
-
             foreach (Peer member in network.PeerArray)
             {
-                if (member.Current is not null && member.Record.VirtualIp != 0 && ctx.Sender.Send(member, packet))
+                if (member.Current is not null && member.Record.VirtualIp != 0 && ctx.Sender.Send(member, copy))
                 {
-                    member.AddBytesOut(packet.Length);
+                    member.AddBytesOut(copy.Length);
                 }
             }
-
-            return;
         }
     }
 
@@ -228,6 +265,11 @@ internal sealed class DataPlane(MeshContext ctx) : ITunnelPacketHandler
         if (!toUs && !(toAll && packet[9] == ProtocolUdp))
         {
             return;
+        }
+
+        if (!toUs && Discovery.IsSystemChatter(packet, headerLength))
+        {
+            return; // older members still send it
         }
 
         if (ctx.Tunnel is { } tunnel)
