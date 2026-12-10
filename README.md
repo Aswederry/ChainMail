@@ -48,6 +48,8 @@ The member who creates a network is its owner. The owner can appoint other membe
 
 ChainMail can be switched off without leaving its networks. While off, it disconnects from every network, removes the virtual adapter and closes its network port, and other members see the computer as offline; the setting is remembered between sessions. Individual networks can be switched off in the same way, which disconnects only their members and removes only their address from the adapter. The application can minimize to the Windows notification area, where its icon is shown in grey while it is switched off.
 
+Each member's entry in the member list shows how the member is reached (directly or through another member), its latency, and the amount of data exchanged with it in each direction since ChainMail started, with the current speed while data is moving.
+
 When members come online or go offline, ChainMail shows a Windows notification, optionally accompanied by a short chime whose volume is set in Settings. The chime is not played while a full-screen application, such as a game, is running.
 
 ### Troubleshooting

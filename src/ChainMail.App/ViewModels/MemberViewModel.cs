@@ -136,9 +136,12 @@ public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>>
 
     private bool _hasLatency;
     private int _lastRttMs;
-    private bool _hasTraffic;
-    private long _lastBytesIn;
-    private long _lastBytesOut;
+    private string _lastTraffic = "";
+    private TransferRate _rateIn;
+    private TransferRate _rateOut;
+
+    /// <summary>Below this a member is only exchanging ChainMail's own upkeep (pings, lists); no speed is shown.</summary>
+    private const double ShowRateFrom = 1024;
 
     public NodeId Id { get; } = id;
 
@@ -203,14 +206,21 @@ public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>>
             LatencyText = member.RttMs >= 0 ? $"{member.RttMs} ms" : "";
         }
 
-        if (!_hasTraffic || _lastBytesIn != member.BytesIn || _lastBytesOut != member.BytesOut)
+        _rateIn.Add(member.BytesIn);
+        _rateOut.Add(member.BytesOut);
+        string traffic = member.BytesIn + member.BytesOut > 0
+            ? $"↓ {FormatBytes(member.BytesIn)}{FormatRate(_rateIn.BytesPerSecond)}   ↑ {FormatBytes(member.BytesOut)}{FormatRate(_rateOut.BytesPerSecond)}"
+            : "";
+        if (traffic != _lastTraffic)
         {
-            _hasTraffic = true;
-            _lastBytesIn = member.BytesIn;
-            _lastBytesOut = member.BytesOut;
-            TrafficText = member.BytesIn + member.BytesOut > 0 ? $"↓ {FormatBytes(member.BytesIn)}   ↑ {FormatBytes(member.BytesOut)}" : "";
+            _lastTraffic = traffic;
+            TrafficText = traffic;
         }
     }
+
+    /// <summary>" (1.2 MB/s)" while data is moving, otherwise nothing.</summary>
+    private static string FormatRate(double bytesPerSecond) =>
+        bytesPerSecond >= ShowRateFrom ? $" ({FormatBytes((long)bytesPerSecond)}/s)" : "";
 
     private static string FormatBytes(long bytes) => bytes switch
     {
