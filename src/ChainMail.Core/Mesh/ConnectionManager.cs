@@ -354,7 +354,7 @@ internal sealed class ConnectionManager(MeshContext ctx)
                     network.Peers.TryGetValue(sender, out Peer? peer) &&
                     !peer.IsAlive(now, T.SessionTimeoutMs) &&
                     peer.Paths.AddHint(from) &&
-                    ctx.Me < peer.Id &&
+                    (ctx.Me < peer.Id || now - peer.DisconnectedAt > T.InitiateGraceMs) &&
                     now - peer.LastPunchResetAt >= T.HandshakeRetryFastMs)
                 {
                     peer.LastPunchResetAt = now;

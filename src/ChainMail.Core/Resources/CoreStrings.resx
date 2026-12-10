@@ -464,4 +464,47 @@
     <value>A chat message could not be shown: {0}</value>
     <comment>{0} is an error message.</comment>
   </data>
+  <data name="Code_Reconnect" xml:space="preserve">
+    <value>reconnect code</value>
+    <comment>Used in messages about a damaged code, as in “The reconnect code is damaged.”</comment>
+  </data>
+  <data name="Code_ReconnectDamaged" xml:space="preserve">
+    <value>The reconnect code is damaged.</value>
+  </data>
+  <data name="Code_ReconnectMismatch" xml:space="preserve">
+    <value>The reconnect code does not match this network.</value>
+  </data>
+  <data name="Reconnect_NotMember" xml:space="preserve">
+    <value>This reconnect code is for a network this computer is not a member of. Joining a network needs an invite code.</value>
+  </data>
+  <data name="Reconnect_NetworkOff" xml:space="preserve">
+    <value>This reconnect code is for “{0}”, which is switched off on this computer. It can be switched on in the network list.</value>
+    <comment>{0} is the network name.</comment>
+  </data>
+  <data name="Reconnect_Own" xml:space="preserve">
+    <value>This is this computer’s own reconnect code. It is meant for the other members of the network.</value>
+  </data>
+  <data name="Reconnect_UnknownMember" xml:space="preserve">
+    <value>This reconnect code was made by a computer that is not a member of “{0}”.</value>
+    <comment>{0} is the network name.</comment>
+  </data>
+  <data name="Reconnect_KeyMismatch" xml:space="preserve">
+    <value>This reconnect code does not match the key of “{0}”. It may have been changed, or made before the network key was replaced.</value>
+    <comment>{0} is the network name.</comment>
+  </data>
+  <data name="Reconnect_Expired" xml:space="preserve">
+    <value>This reconnect code has expired. A new one must be requested from the member who made it.</value>
+  </data>
+  <data name="Reconnect_Created" xml:space="preserve">
+    <value>Reconnect code made for “{0}”, valid for {1} minutes.</value>
+    <comment>{0} is the network name, {1} a number of minutes.</comment>
+  </data>
+  <data name="Reconnect_Used" xml:space="preserve">
+    <value>Trying to reach {0} in “{1}” with their reconnect code.</value>
+    <comment>{0} is a member name, {1} the network name.</comment>
+  </data>
+  <data name="Reconnect_Connected" xml:space="preserve">
+    <value>Connected to {0} in “{1}” again.</value>
+    <comment>{0} is a member name, {1} the network name.</comment>
+  </data>
 </root>

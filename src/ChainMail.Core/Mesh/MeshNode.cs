@@ -74,6 +74,7 @@ public sealed class MeshNode : IDisposable
         _ctx.Relay = new RelayService(_ctx);
         _ctx.Invites = new InviteService(_ctx);
         _ctx.Joins = new JoinService(_ctx);
+        _ctx.Reconnects = new ReconnectService(_ctx);
         _ctx.DataPlane = new DataPlane(_ctx);
         _dispatcher = new ReceiveDispatcher(_ctx);
         _ctx.Dispatcher = _dispatcher;
@@ -452,6 +453,20 @@ public sealed class MeshNode : IDisposable
 
     /// <summary>Inviter: the joiner's reply code was pasted. Returns the joiner's name and authenticated NodeId.</summary>
     public string AcceptReplyCode(string replyCode, out NodeId joinerId) => _ctx.Invites.AcceptReply(replyCode, out joinerId);
+
+    /// <summary>
+    /// Makes a reconnect code: any other member of the network can paste it to reach this computer again
+    /// after everyone's addresses changed. May ask STUN for our public address.
+    /// </summary>
+    public Task<string> CreateReconnectCodeAsync(NetworkId network, CancellationToken cancellationToken = default) =>
+        _ctx.Reconnects.CreateCodeAsync(network, cancellationToken);
+
+    /// <summary>
+    /// Starts reaching the member who made a reconnect code. Throws <see cref="FormatException"/> for a damaged
+    /// code and <see cref="InvalidOperationException"/> for one this computer can't use.
+    /// </summary>
+    public Task<ReconnectHandle> UseReconnectCodeAsync(string reconnectCode, CancellationToken cancellationToken = default) =>
+        _ctx.Reconnects.UseCodeAsync(reconnectCode, cancellationToken);
 
     /// <summary>Joiner: starts joining with an invite code; returns the reply code to send back.</summary>
     public Task<JoinHandle> BeginJoinAsync(string inviteCode, CancellationToken cancellationToken = default) =>
@@ -937,6 +952,7 @@ public sealed class MeshNode : IDisposable
                     _ctx.Gossip.Tick(now);
                     _ctx.Invites.Tick(now);
                     _ctx.Joins.Tick(now);
+                    _ctx.Reconnects.Tick(now);
                     _ctx.Sessions.Tick(now);
                     _ctx.Shares.Tick(now);
                     if (_ctx.ConfigDirty && now - _lastSave >= _ctx.Timings.SaveDebounceMs)

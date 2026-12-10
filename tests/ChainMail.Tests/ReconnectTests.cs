@@ -81,4 +81,90 @@ public class ReconnectTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    /// <summary>Both members restart on new ports while apart, so neither can reach the other's saved address.</summary>
+    private static async Task<(TestNode Alex, TestNode Sam, NetworkId Net)> MembersWhoLostEachOtherAsync()
+    {
+        var alex = new TestNode("Alex");
+        var sam = new TestNode("Sam");
+        NetworkId net = alex.Node.CreateNetwork("LAN party");
+        await TestMesh.InviteAsync(alex, net, sam);
+        await TestMesh.WaitUntil(() => alex.IsConnectedTo(net, sam) && sam.IsConnectedTo(net, alex), "first connection");
+        await Task.Delay(300); // let both save
+
+        alex.Dispose();
+        sam.Dispose();
+        alex = new TestNode("Alex", alex.Store);
+        sam = new TestNode("Sam", sam.Store);
+        await Task.Delay(1500);
+        Assert.False(alex.IsConnectedTo(net, sam));
+        return (alex, sam, net);
+    }
+
+    [Fact]
+    public async Task ReconnectCode_BringsBackMembersWhoseAddressesChanged()
+    {
+        (TestNode alex, TestNode sam, NetworkId net) = await MembersWhoLostEachOtherAsync();
+        using (alex)
+        using (sam)
+        {
+            string code = await alex.Node.CreateReconnectCodeAsync(net);
+            Assert.True(ReconnectCode.LooksLike(code));
+
+            ReconnectHandle handle = await sam.Node.UseReconnectCodeAsync(code);
+            Assert.Equal("Alex", handle.MemberName);
+            Assert.Equal("LAN party", handle.NetworkName);
+            Assert.True(await handle.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
+            await TestMesh.WaitUntil(() => alex.IsConnectedTo(net, sam), "Alex sees Sam again");
+        }
+    }
+
+    [Fact]
+    public async Task TheReplyCode_WorksTheOtherWay()
+    {
+        (TestNode alex, TestNode sam, NetworkId net) = await MembersWhoLostEachOtherAsync();
+        using (alex)
+        using (sam)
+        {
+            // Sam can't get through to Alex (as if Alex's router dropped them), so Alex uses Sam's code instead.
+            ushort alexPort = alex.Port;
+            sam.Node.Transport.DropOutgoing = ep => ep.Port == alexPort;
+            ReconnectHandle samSide = await sam.Node.UseReconnectCodeAsync(await alex.Node.CreateReconnectCodeAsync(net));
+            await Task.Delay(1000);
+            Assert.False(samSide.Completion.IsCompleted);
+            sam.Node.Transport.DropOutgoing = null;
+
+            ReconnectHandle alexSide = await alex.Node.UseReconnectCodeAsync(samSide.ReplyCode);
+            Assert.Equal("Sam", alexSide.MemberName);
+            Assert.True(await alexSide.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.True(await samSide.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+    }
+
+    [Fact]
+    public async Task ReconnectCodes_AreRefused_OutsideTheNetwork()
+    {
+        using var alex = new TestNode("Alex");
+        using var sam = new TestNode("Sam");
+        using var stranger = new TestNode("Stranger");
+        NetworkId net = alex.Node.CreateNetwork("LAN party");
+        await TestMesh.InviteAsync(alex, net, sam);
+        string code = await alex.Node.CreateReconnectCodeAsync(net);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => stranger.Node.UseReconnectCodeAsync(code));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => alex.Node.UseReconnectCodeAsync(code)); // its own
+
+        // A code made with another key (here: another network's, relabelled) doesn't verify.
+        NetworkId other = stranger.Node.CreateNetwork("Elsewhere");
+        Assert.NotEqual(net, other);
+        string forged = new ReconnectCode
+        {
+            NetworkId = net,
+            From = alex.Node.Id,
+            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5),
+            Candidates = [],
+        }.Encode(new byte[32]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sam.Node.UseReconnectCodeAsync(forged));
+        await Assert.ThrowsAsync<FormatException>(() => sam.Node.UseReconnectCodeAsync(code[..^6]));
+    }
 }

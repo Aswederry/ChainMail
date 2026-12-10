@@ -36,6 +36,9 @@ public sealed class MeshTimings
     public int InvitePunchIntervalMs { get; init; } = 500;
     public int InvitePunchDurationMs { get; init; } = 120_000;
     public int StunKeepaliveMs { get; init; } = 25_000;
+
+    /// <summary>How long a member who used a reconnect code keeps punching toward its sender.</summary>
+    public int ReconnectPunchDurationMs { get; init; } = 300_000;
     public int WelcomeRetryMs { get; init; } = 1_000;
     public int WelcomeMaxAttempts { get; init; } = 30;
     public int CandidateRefreshMs { get; init; } = 30_000;

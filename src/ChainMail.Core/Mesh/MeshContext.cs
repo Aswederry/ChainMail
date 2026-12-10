@@ -87,6 +87,7 @@ internal sealed class MeshContext
     public RelayService Relay { get; set; } = null!;
     public InviteService Invites { get; set; } = null!;
     public JoinService Joins { get; set; } = null!;
+    public ReconnectService Reconnects { get; set; } = null!;
     public PolicyService Policies { get; set; } = null!;
 
     public ChatService Chat { get; set; } = null!;
