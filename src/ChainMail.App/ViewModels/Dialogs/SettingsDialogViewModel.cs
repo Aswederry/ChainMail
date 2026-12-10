@@ -369,6 +369,14 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
             : Loc.F(Strings.Settings_ReportLinkShown, ReportProblemUrl);
     }
 
+    /// <summary>
+    /// Only where File Explorer can open it. With administrator rights the folder is readable by administrators
+    /// alone, because it holds keys that any program running as the user could otherwise decrypt, and
+    /// File Explorer never runs as administrator, so it can't open it. The diagnostics file covers what
+    /// a user needs from it.
+    /// </summary>
+    public bool CanOpenDataFolder { get; } = !Environment.IsPrivilegedProcess;
+
     [RelayCommand]
     private void OpenDataFolder()
     {
