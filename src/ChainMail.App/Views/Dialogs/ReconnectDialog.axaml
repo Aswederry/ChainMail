@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:r="using:ChainMail.App.Resources"
+             xmlns:dlg="using:ChainMail.App.ViewModels.Dialogs"
+             x:Class="ChainMail.App.Views.Dialogs.ReconnectDialog"
+             x:DataType="dlg:ReconnectDialogViewModel">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Spacing="10" Width="520">
+    <TextBlock Text="{Binding Title}" Classes="h2" TextWrapping="Wrap" />
+
+    <TextBlock Classes="step" Text="{x:Static r:Strings.Reconnect_Step1}" />
+    <TextBlock Classes="muted small" TextWrapping="Wrap"
+               Text="{x:Static r:Strings.Reconnect_Step1Note}" />
+    <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsCreating}" />
+    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasCode}">
+      <TextBox Classes="code" Text="{Binding Code}" IsReadOnly="True" Height="64" />
+      <Button Grid.Column="1" Content="{Binding CopyLabel}" Command="{Binding CopyCommand}" VerticalAlignment="Top" Margin="8,0,0,0" MinWidth="76" />
+    </Grid>
+
+    <TextBlock Classes="step" Text="{x:Static r:Strings.Reconnect_Step2}" />
+    <Grid ColumnDefinitions="*,Auto">
+      <TextBox Classes="code" Text="{Binding TheirCode}" PlaceholderText="CMC1-..." Height="64" />
+      <Button Grid.Column="1" Content="{x:Static r:Strings.Invite_Connect}" Classes="accent" Command="{Binding ConnectCommand}"
+              IsEnabled="{Binding CanConnect}" VerticalAlignment="Top" Margin="8,0,0,0" MinWidth="76" />
+    </Grid>
+
+    <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsConnecting}">
+      <ProgressBar IsIndeterminate="True" Width="70" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" />
+    </StackPanel>
+    <TextBlock Text="{Binding Status}" Classes="success" IsVisible="{Binding IsDone}" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding Error}" Classes="error" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
+
+    <Button Content="{x:Static r:Strings.Common_Close}" HorizontalAlignment="Right" Command="{Binding CloseCommand}" IsCancel="True" Margin="0,6,0,0" />
+  </StackPanel>
+  </ScrollViewer>
+</UserControl>

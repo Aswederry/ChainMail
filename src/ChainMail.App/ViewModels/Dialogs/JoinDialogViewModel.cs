@@ -2,16 +2,21 @@ using ChainMail.App.Resources;
 using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Mesh;
 using ChainMail.Core.Model;
+using ChainMail.Core.Protocol;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace ChainMail.App.ViewModels.Dialogs;
 
-/// <summary>Joiner side: paste the invite, send back the reply code, wait to be let in.</summary>
+/// <summary>
+/// Joiner side: paste the invite, send back the reply code, wait to be let in. Also takes reconnect codes
+/// from members of networks this computer is already in, so that people have one place to paste codes.
+/// </summary>
 public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : DialogViewModel(owner), IDisposable
 {
     private readonly CancellationTokenSource _cts = new();
     private JoinHandle? _handle;
+    private ReconnectHandle? _reconnect;
     private bool _closed;
     private bool _joinInFlight;
 
@@ -30,6 +35,9 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
 
     [ObservableProperty]
     private string _doneText = "";
+
+    [ObservableProperty]
+    private string _doneHint = Strings.Join_DoneHint;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
@@ -63,6 +71,8 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
             _handle?.Cancel();
         }
 
+        _reconnect?.Cancel();
+
         if (!_joinInFlight)
         {
             _cts.Dispose();
@@ -83,6 +93,12 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
         CancellationToken token = _cts.Token;
         try
         {
+            if (ReconnectCode.LooksLike(InviteCode))
+            {
+                await ReconnectAsync(token);
+                return;
+            }
+
             JoinHandle handle = await Node.BeginJoinAsync(InviteCode ?? "", token);
             if (_closed)
             {
@@ -114,6 +130,54 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
             {
                 _cts.Dispose();
             }
+        }
+    }
+
+    /// <summary>A member's reconnect code: reach them, and show our own code to send back in case we can't.</summary>
+    private async Task ReconnectAsync(CancellationToken token)
+    {
+        ReconnectHandle handle = await Node.UseReconnectCodeAsync(InviteCode ?? "", token);
+        if (_closed)
+        {
+            handle.Cancel();
+            return;
+        }
+
+        _reconnect = handle;
+        ReplyCode = handle.ReplyCode;
+        WaitText = Loc.F(Strings.Join_Reconnecting, handle.MemberName, handle.NetworkName);
+        Step = 1;
+        _ = WaitForReconnectAsync(handle);
+    }
+
+    private async Task WaitForReconnectAsync(ReconnectHandle handle)
+    {
+        bool connected;
+        try
+        {
+            connected = await handle.Completion;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (_closed)
+        {
+            return;
+        }
+
+        if (connected)
+        {
+            Owner.ShowNetwork(handle.NetworkId);
+            DoneText = Loc.F(Strings.Join_Reconnected, handle.MemberName, handle.NetworkName);
+            DoneHint = Strings.Join_ReconnectedHint;
+            Step = 2;
+        }
+        else
+        {
+            // Our code stays on screen: the other member can still paste it.
+            Error = Loc.F(Strings.Reconnect_NotReached, handle.MemberName);
         }
     }
 

@@ -17,6 +17,7 @@
     <DataTemplate DataType="dlg:CreateNetworkDialogViewModel"><dialogs:CreateNetworkDialog /></DataTemplate>
     <DataTemplate DataType="dlg:InviteDialogViewModel"><dialogs:InviteDialog /></DataTemplate>
     <DataTemplate DataType="dlg:JoinDialogViewModel"><dialogs:JoinDialog /></DataTemplate>
+    <DataTemplate DataType="dlg:ReconnectDialogViewModel"><dialogs:ReconnectDialog /></DataTemplate>
     <DataTemplate DataType="dlg:SettingsDialogViewModel"><dialogs:SettingsDialog /></DataTemplate>
     <DataTemplate DataType="dlg:ShareDeviceDialogViewModel"><dialogs:ShareDeviceDialog /></DataTemplate>
     <DataTemplate DataType="dlg:ConfirmDialogViewModel"><dialogs:ConfirmDialog /></DataTemplate>
@@ -179,12 +180,19 @@
                               OnContent="{x:Static r:Strings.Common_On}" OffContent="{x:Static r:Strings.Common_Off}" MinWidth="0" Margin="0,0,6,0"
                               VerticalAlignment="Center" ToolTip.Tip="{x:Static r:Strings.Main_NetworkSwitchTip}" />
                 <Button Classes="accent" Content="{x:Static r:Strings.Main_Invite}" Command="{Binding InviteCommand}" />
+                <Button Content="{x:Static r:Strings.Main_Reconnect}" Command="{Binding ReconnectCommand}" ToolTip.Tip="{x:Static r:Strings.Main_ReconnectTip}" />
                 <Button Content="{x:Static r:Strings.Main_Leave}" Command="{Binding LeaveCommand}" />
               </StackPanel>
             </Grid>
 
             <TextBlock DockPanel.Dock="Top" Classes="muted" TextWrapping="Wrap" Margin="0,0,0,14"
                        IsVisible="{Binding !SelectedNetwork.IsOn, FallbackValue=False}" Text="{x:Static r:Strings.Main_NetworkOffNotice}" />
+            <Border DockPanel.Dock="Top" Classes="notice" Margin="0,0,0,14" IsVisible="{Binding SelectedNetwork.IsStuck, FallbackValue=False}">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{x:Static r:Strings.Main_StuckNotice}" />
+                <Button Grid.Column="1" Classes="accent" Content="{x:Static r:Strings.Main_Reconnect}" Margin="12,0,0,0" Command="{Binding ReconnectCommand}" />
+              </Grid>
+            </Border>
             <Border DockPanel.Dock="Top" Classes="warning" Margin="0,0,0,14" IsVisible="{Binding SelectedNetwork.HasOverlap, FallbackValue=False}">
               <TextBlock Text="{Binding SelectedNetwork.OverlapWarning, FallbackValue=''}" TextWrapping="Wrap" />
             </Border>

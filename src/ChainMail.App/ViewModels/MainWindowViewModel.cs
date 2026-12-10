@@ -28,7 +28,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
-    [NotifyCanExecuteChangedFor(nameof(InviteCommand), nameof(LeaveCommand), nameof(ShareDeviceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(InviteCommand), nameof(LeaveCommand), nameof(ShareDeviceCommand), nameof(ReconnectCommand))]
     private NetworkViewModel? _selectedNetwork;
 
     [ObservableProperty]
@@ -61,12 +61,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOff), nameof(PowerStatusText), nameof(CanUseNetwork))]
-    [NotifyCanExecuteChangedFor(nameof(CreateNetworkCommand), nameof(JoinNetworkCommand), nameof(InviteCommand), nameof(LeaveCommand), nameof(ShareDeviceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateNetworkCommand), nameof(JoinNetworkCommand), nameof(InviteCommand), nameof(LeaveCommand), nameof(ShareDeviceCommand), nameof(ReconnectCommand))]
     private bool _isOn;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOff), nameof(PowerStatusText), nameof(CanUseNetwork), nameof(CanTogglePower))]
-    [NotifyCanExecuteChangedFor(nameof(CreateNetworkCommand), nameof(JoinNetworkCommand), nameof(InviteCommand), nameof(LeaveCommand), nameof(OpenSettingsCommand), nameof(ShareDeviceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateNetworkCommand), nameof(JoinNetworkCommand), nameof(InviteCommand), nameof(LeaveCommand), nameof(OpenSettingsCommand), nameof(ShareDeviceCommand), nameof(ReconnectCommand))]
     private bool _isBusy;
 
     partial void OnIsOnChanged(bool value) => PushCanAct();
@@ -378,6 +378,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private bool CanInvite() => CanUseSelectedNetwork() && SelectedNetwork!.IsOn && SelectedNetwork.CanInvite;
 
+    private bool CanReconnect() => CanUseSelectedNetwork() && SelectedNetwork is { IsOn: true, IsJoining: false };
+
+    /// <summary>A code that lets the other members reach this computer again after everyone's address changed.</summary>
+    [RelayCommand(CanExecute = nameof(CanReconnect))]
+    private void Reconnect()
+    {
+        if (CanReconnect())
+        {
+            OpenDialog(new ReconnectDialogViewModel(this, SelectedNetwork!));
+        }
+    }
+
     private bool CanShareDevice() => CanUseNetwork && SelectedNetwork is { CanShare: true };
 
     [RelayCommand(CanExecute = nameof(CanShareDevice))]
@@ -554,6 +566,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         Refresh();
         InviteCommand.NotifyCanExecuteChanged();
+        ReconnectCommand.NotifyCanExecuteChanged();
     }
 
     private void SetNetworkOn(NetworkId id, bool on)
@@ -569,6 +582,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         Refresh();
         InviteCommand.NotifyCanExecuteChanged();
+        ReconnectCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand(CanExecute = nameof(CanTogglePower))]

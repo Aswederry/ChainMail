@@ -154,6 +154,34 @@ public sealed partial class NetworkViewModel(
 
     public bool HasMembers => Members.Count > 0;
 
+    /// <summary>How long nobody in a network with members can be reached before a reconnect code is suggested.</summary>
+    private const long StuckAfterMs = 3 * 60_000;
+
+    private long _lastReachable = Environment.TickCount64;
+    private bool _isStuck;
+
+    /// <summary>
+    /// The network has members but none has been reachable for a few minutes while it was on: perhaps
+    /// everyone's address changed, which a reconnect code fixes.
+    /// </summary>
+    public bool IsStuck => _isStuck;
+
+    private void UpdateStuck(NetworkSnapshot snapshot, int online)
+    {
+        long now = Environment.TickCount64;
+        if (online > 0 || !snapshot.IsOn || !_canAct || snapshot.IsJoining || snapshot.Members.Count == 0)
+        {
+            _lastReachable = now;
+        }
+
+        bool stuck = now - _lastReachable >= StuckAfterMs;
+        if (stuck != _isStuck)
+        {
+            _isStuck = stuck;
+            OnPropertyChanged(nameof(IsStuck));
+        }
+    }
+
     public bool HasOverlap => OverlapWarning is not null;
 
     /// <summary>The network's own on/off switch. Setting it switches the network; snapshots only report.</summary>
@@ -228,6 +256,8 @@ public sealed partial class NetworkViewModel(
                 online++;
             }
         }
+
+        UpdateStuck(snapshot, online);
 
         if (!_hasSummary || _lastIsJoining != snapshot.IsJoining || _lastIsOn != snapshot.IsOn || _lastMyIp != snapshot.MyIp || _lastOnline != online || _lastMemberCount != snapshot.Members.Count)
         {

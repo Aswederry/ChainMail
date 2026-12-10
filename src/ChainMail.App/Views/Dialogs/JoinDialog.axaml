@@ -10,7 +10,7 @@
 
     <StackPanel Spacing="10" IsVisible="{Binding IsEnterStep}">
       <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static r:Strings.Join_EnterText}" />
-      <TextBox x:Name="InviteBox" Classes="code" Text="{Binding InviteCode}" PlaceholderText="CMI2-..." Height="100" />
+      <TextBox x:Name="InviteBox" Classes="code" Text="{Binding InviteCode}" PlaceholderText="CMI2-...  /  CMC1-..." Height="100" />
       <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
     </StackPanel>
 
@@ -28,8 +28,7 @@
 
     <StackPanel Spacing="8" IsVisible="{Binding IsDoneStep}">
       <TextBlock Text="{Binding DoneText}" Classes="success" />
-      <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="{x:Static r:Strings.Join_DoneHint}" />
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding DoneHint}" />
     </StackPanel>
 
     <TextBlock Text="{Binding Error}" Classes="error" IsVisible="{Binding HasError}" />
