@@ -48,13 +48,13 @@ When members come online or go offline, ChainMail shows a Windows notification, 
 
 To limit accidental disclosure, for example during screen sharing or streaming, public IP addresses are hidden in the interface until clicked. This applies to the user's own address, the addresses of other members, and addresses in the activity log.
 
-ChainMail can optionally add itself to the Start menu and start when the user signs in to Windows. Because Windows does not start applications that require administrator rights from its ordinary startup list, the latter is implemented as a Task Scheduler task, which starts the program in the notification area.
+ChainMail can optionally add itself to the Start menu (for all users of the computer, whose Start menu only administrators can change) and start when the user signs in to Windows. Because Windows does not start applications that require administrator rights from its ordinary startup list, the latter is implemented as a Task Scheduler task for that user, which starts the program in the notification area.
 
 ### Installation and updates
 
-When run from a downloaded file, ChainMail offers to install itself. Installation copies the program to `C:\Program Files\ChainMail`, a folder that only administrators can modify, adds a Start menu entry, and registers the program in the Windows list of installed applications, from which it can later be uninstalled. Uninstallation keeps the user's networks and identity by default, so that a reinstalled copy can rejoin them.
+When run from a downloaded file, ChainMail offers to install itself. Until then it keeps its own file locked, so that no other program can replace it before it is copied. Installation copies the program to `C:\Program Files\ChainMail`, a folder that only administrators can modify, adds a Start menu entry, and registers the program in the Windows list of installed applications, from which it can later be uninstalled. Uninstallation keeps the user's networks and identity by default, so that a reinstalled copy can rejoin them.
 
-The program checks GitHub for new releases when it starts and twice a day afterwards; the check can be disabled. When a newer version is available, ChainMail shows a notification and offers to update and restart. An update is installed only if its release description carries a valid signature from the project's release key, the downloaded file matches the size and SHA-256 hash in that description, and its version is newer than the running one. If an updated version fails to start, the previous version is restored.
+The program checks GitHub for new releases when it starts and twice a day afterwards; the check can be disabled. When a newer version is available, ChainMail shows a notification and offers to update and restart. An update is installed only if its release description carries a valid signature from the project's release key, is meant for 64-bit Windows and has not expired (descriptions are valid for a year from publication), the downloaded file matches the size and SHA-256 hash in that description, and its version is newer than the running one. If an updated installed copy fails to start, the previous version is restored.
 
 Members can see which ChainMail version each other member is running. Different versions remain compatible with one another; features introduced in later versions work only between members whose versions support them.
 
@@ -101,7 +101,7 @@ When running with administrator rights, ChainMail stores its data in folders acc
 | `%ProgramData%\ChainMail\Users\<SID>\app.json` | Interface preferences |
 | `%ProgramData%\ChainMail\native\` | Native libraries embedded in the executable and unpacked on first run |
 
-While running, ChainMail also adds a Name Resolution Policy Table rule for `.chainmail` to the Windows registry (under `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`) and removes it when it stops. When installed, it maintains Windows Firewall rules that let members ping the computer and reach its shared devices, limited to ChainMail's own addresses and the network subnets; uninstalling removes them.
+While running, ChainMail also adds a Name Resolution Policy Table rule for `.chainmail` to the Windows registry (under `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`) and removes it when it stops; the rule is also cleared when Windows restarts, and removed on uninstallation. When installed, it maintains Windows Firewall rules that let members ping the computer and reach its shared devices: one set per network, each allowing only that network's subnet to reach this computer's address in it, and for shared devices only their ports. Uninstalling removes them.
 
 `<SID>` is the Windows security identifier of the signed-in user. Development builds running without administrator rights use `%LocalAppData%\ChainMail`, or the folder named by the `CHAINMAIL_DATA_DIR` environment variable.
 
