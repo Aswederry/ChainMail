@@ -7,6 +7,9 @@ using ChainMail.Core.Tunnel;
 
 namespace ChainMail.Core.Mesh;
 
+/// <summary>Sees a delivered packet (test hook). The span is only valid during the call.</summary>
+internal delegate void InboundPacketObserver(ReadOnlySpan<byte> packet);
+
 /// <summary>
 /// Moves IP packets between the virtual adapter and peers. Runs on the adapter's read thread and the
 /// UDP receive thread without taking the node lock: it reads route snapshots rebuilt by <see cref="Rebuild"/>.
@@ -28,7 +31,7 @@ internal sealed class DataPlane(MeshContext ctx) : ITunnelPacketHandler
     private volatile MeshNetwork[] _networks = [];
 
     /// <summary>Test hook: receives packets delivered to this node when there's no tunnel.</summary>
-    internal Action<byte[]>? InboundObserver { get; set; }
+    internal InboundPacketObserver? InboundObserver { get; set; }
 
     /// <summary>Rebuilds the routing snapshots. Call under the node lock.</summary>
     public void Rebuild(IEnumerable<MeshNetwork> networks)
@@ -233,7 +236,7 @@ internal sealed class DataPlane(MeshContext ctx) : ITunnelPacketHandler
         }
         else
         {
-            InboundObserver?.Invoke(packet.ToArray());
+            InboundObserver?.Invoke(packet);
         }
     }
 }

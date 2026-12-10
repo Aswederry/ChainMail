@@ -47,7 +47,7 @@ internal sealed class TestNode : IDisposable
             NameServerEndpoint = nameServer,
             ShareListenAddressForTests = shareListen,
         });
-        Node.DataPlane.InboundObserver = packet => Received.Add(packet);
+        Node.DataPlane.InboundObserver = packet => Received.Add(packet.ToArray());
         Node.Start();
     }
 
