@@ -31,6 +31,7 @@ internal sealed class Peer
     private int _sentPingNext;
     private Dictionary<NodeId, long>? _relayPenalties;
     private HashSet<NodeId>? _neighbors;
+    private Dictionary<NodeId, int>? _neighborRtt;
     private readonly Lock _relayQuotaGate = new();
     private long _relayQuotaAt;
     private double _relayByteTokens = RelayBurstBytes;
@@ -174,13 +175,38 @@ internal sealed class Peer
 
     public HashSet<NodeId> GetOrCreateNeighbors() => _neighbors ??= [];
 
-    public void ClearNeighbors() => _neighbors?.Clear();
+    /// <summary>This peer's ping to each of its neighbors, as it reported (members on protocol 5 and later).</summary>
+    public Dictionary<NodeId, int> GetOrCreateNeighborRtt() => _neighborRtt ??= [];
+
+    /// <summary>This peer's reported ping to <paramref name="id"/>, or -1 if it didn't say.</summary>
+    public int NeighborRttMs(NodeId id) => _neighborRtt is { } known && known.TryGetValue(id, out int rtt) ? rtt : -1;
+
+    public void ClearNeighbors()
+    {
+        _neighbors?.Clear();
+        _neighborRtt?.Clear();
+    }
 
     public long LastReceive => Volatile.Read(ref _lastReceive);
     public long LastRelayedReceive => Volatile.Read(ref _lastRelayedReceive);
     public long BytesIn => Volatile.Read(ref _bytesIn);
     public long BytesOut => Interlocked.Read(ref _bytesOut);
-    public int RttMs { get; set; } = -1;
+    public int RttMs { get; private set; } = -1;
+
+    /// <summary>Ping averaged over recent measurements (-1 until the first), so one slow ping doesn't move relays.</summary>
+    public int SmoothedRttMs { get; private set; } = -1;
+
+    public void AddRttSample(int rttMs)
+    {
+        RttMs = rttMs;
+        SmoothedRttMs = SmoothedRttMs < 0 ? rttMs : (SmoothedRttMs * 3 + rttMs + 2) / 4;
+    }
+
+    public void ResetRtt()
+    {
+        RttMs = -1;
+        SmoothedRttMs = -1;
+    }
 
     /// <summary>The peer's protocol version from its Hello; 0 until known (see <see cref="ProtocolInfo"/>).</summary>
     public ushort ProtocolVersion { get; set; }

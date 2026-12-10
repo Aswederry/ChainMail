@@ -1,0 +1,111 @@
+using ChainMail.Core.Crypto;
+using ChainMail.Core.Mesh;
+using ChainMail.Core.Model;
+using ChainMail.Core.Net;
+using ChainMail.Core.Protocol;
+
+namespace ChainMail.Tests;
+
+/// <summary>Choosing which member relays traffic between two members that can't connect directly.</summary>
+public class RelayChoiceTests
+{
+    [Fact]
+    public void TheWholeRouteCounts_NotOnlyTheFirstLeg()
+    {
+        var network = new MeshNetwork(NetworkId.NewRandom(), "LAN party");
+        Peer target = NewPeer(network, "Kim");
+        Peer near = NewPeer(network, "Alex");   // close to us, far from Kim
+        Peer middle = NewPeer(network, "Dana"); // a bit further from us, close to Kim
+
+        near.AddRttSample(5);
+        near.GetOrCreateNeighborRtt()[target.Id] = 80;
+        middle.AddRttSample(30);
+        middle.GetOrCreateNeighborRtt()[target.Id] = 10;
+
+        Assert.Equal(85, PathService.RouteCostMs(near, target));
+        Assert.Equal(40, PathService.RouteCostMs(middle, target));
+    }
+
+    [Fact]
+    public void ARelayThatDoesNotReportPings_CountsItsLegAsLongAsOurs()
+    {
+        var network = new MeshNetwork(NetworkId.NewRandom(), "LAN party");
+        Peer target = NewPeer(network, "Kim");
+        Peer older = NewPeer(network, "Alex");
+        Assert.True(PathService.RouteCostMs(older, target) > 10_000); // no ping to it yet
+
+        older.AddRttSample(12);
+        Assert.Equal(24, PathService.RouteCostMs(older, target));
+    }
+
+    [Fact]
+    public void OneSlowPing_MovesTheAverageOnlyAQuarter()
+    {
+        var network = new MeshNetwork(NetworkId.NewRandom(), "LAN party");
+        Peer peer = NewPeer(network, "Alex");
+        peer.AddRttSample(20);
+        peer.AddRttSample(100);
+        Assert.Equal(100, peer.RttMs);
+        Assert.Equal(40, peer.SmoothedRttMs);
+    }
+
+    [Fact]
+    public void NeighborLatency_RoundTrips()
+    {
+        NodeId a = NodeId.Read(System.Security.Cryptography.RandomNumberGenerator.GetBytes(NodeId.Size));
+        NodeId b = NodeId.Read(System.Security.Cryptography.RandomNumberGenerator.GetBytes(NodeId.Size));
+        var buffer = new byte[WireFormat.MaxDatagramSize];
+        int length = ControlMessages.WriteNeighborLatency(buffer, [a, b], [7, -1]);
+        Assert.Equal((byte)MessageKind.NeighborLatency, buffer[0]);
+
+        var neighbors = new HashSet<NodeId>();
+        var rtt = new Dictionary<NodeId, int>();
+        Assert.True(ControlMessages.TryReadNeighborLatency(buffer.AsSpan(1, length - 1), neighbors, rtt));
+        Assert.Equal([a, b], neighbors.Order());
+        Assert.Equal(7, rtt[a]);
+        Assert.False(rtt.ContainsKey(b)); // unknown stays unknown
+
+        Assert.False(ControlMessages.TryReadNeighborLatency(buffer.AsSpan(1, length - 2), neighbors, rtt));
+    }
+
+    [Fact]
+    public async Task MembersTellEachOtherTheirPings()
+    {
+        using var alex = new TestNode("Alex");
+        using var sam = new TestNode("Sam");
+        using var kim = new TestNode("Kim");
+        sam.BlockDirect(kim);
+
+        NetworkId net = alex.Node.CreateNetwork("Relay test");
+        await TestMesh.InviteAsync(alex, net, sam);
+        await TestMesh.InviteAsync(alex, net, kim);
+        await TestMesh.WaitUntil(() => sam.IsConnectedTo(net, kim), "Sam reaches Kim through Alex", 15_000);
+
+        // Sam learns how fast Alex reaches Kim, which is what relay choice needs.
+        await TestMesh.WaitUntil(() =>
+        {
+            MeshContext ctx = sam.Node.Context;
+            lock (ctx.Sync)
+            {
+                return ctx.Networks[net].Peers[alex.Node.Id].NeighborRttMs(kim.Node.Id) >= 0;
+            }
+        }, "Alex's ping to Kim reported to Sam", 15_000);
+    }
+
+    private static Peer NewPeer(MeshNetwork network, string name)
+    {
+        using var identity = StaticIdentity.Generate();
+        MemberRecord record = new MemberRecord
+        {
+            Id = identity.NodeId,
+            StaticKey = identity.PublicKey,
+            Name = name,
+            VirtualIp = 0x0A640000u + (uint)network.Peers.Count + 2,
+            Version = 1,
+            Candidates = [new IPv4Endpoint(0x7F000001, 40000)],
+        }.Sign(identity, network.Id);
+        var peer = new Peer(network, record, MeshContext.Now);
+        network.Peers[peer.Id] = peer;
+        return peer;
+    }
+}

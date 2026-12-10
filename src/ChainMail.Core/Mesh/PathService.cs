@@ -70,17 +70,23 @@ internal sealed class PathService(MeshContext ctx)
         }
     }
 
-    /// <summary>Best member to relay through: connected directly to us and (by its own report) to the target.</summary>
+    /// <summary>A relay is changed for a faster one only if that saves at least this much, or a fifth.</summary>
+    private const int SwitchMarginMs = 10;
+
+    /// <summary>...and only after the current one has carried traffic this long, so routes don't flap.</summary>
+    private const long MinRelayTimeMs = 15_000;
+
+    /// <summary>
+    /// Best member to relay through: connected directly to us and (by its own report) to the target, with the
+    /// lowest ping over the whole route (us to it, plus it to the target). Keeps the current relay unless
+    /// another is clearly faster.
+    /// </summary>
     public Peer? SelectRelay(Peer target, long now)
     {
-        Peer? current = target.Paths.Relay;
-        if (current is not null && IsUsableRelay(current, target, now) && !target.IsRelayPenalized(current.Id, now))
-        {
-            return current;
-        }
-
         Peer? best = null;
         Peer? fallback = null;
+        int bestCost = int.MaxValue;
+        int fallbackCost = int.MaxValue;
         foreach (Peer candidate in target.Network.Peers.Values)
         {
             if (candidate == target || !IsUsableRelay(candidate, target, now))
@@ -88,20 +94,51 @@ internal sealed class PathService(MeshContext ctx)
                 continue;
             }
 
+            int cost = RouteCostMs(candidate, target);
             if (target.IsRelayPenalized(candidate.Id, now))
             {
-                if (IsBetterRelay(candidate, fallback))
+                if (cost < fallbackCost || fallback is null)
                 {
-                    fallback = candidate;
+                    (fallback, fallbackCost) = (candidate, cost);
                 }
             }
-            else if (IsBetterRelay(candidate, best))
+            else if (cost < bestCost || best is null)
             {
-                best = candidate;
+                (best, bestCost) = (candidate, cost);
+            }
+        }
+
+        Peer? current = target.Paths.Relay;
+        if (current is not null && current != best && IsUsableRelay(current, target, now) && !target.IsRelayPenalized(current.Id, now))
+        {
+            int currentCost = RouteCostMs(current, target);
+            bool clearlyFaster = best is not null && bestCost < UnknownCost &&
+                                 bestCost + Math.Max(SwitchMarginMs, currentCost / 5) < currentCost;
+            if (!clearlyFaster || now - target.RelaySelectedAt < MinRelayTimeMs)
+            {
+                return current;
             }
         }
 
         return best ?? fallback;
+    }
+
+    private const int UnknownCost = 1_000_000;
+
+    /// <summary>
+    /// Estimated round trip through <paramref name="relay"/>: our ping to it plus its ping to the target. A relay
+    /// that doesn't report pings (an older version) counts its leg as long as ours, as earlier versions assumed.
+    /// </summary>
+    internal static int RouteCostMs(Peer relay, Peer target)
+    {
+        int toRelay = relay.SmoothedRttMs;
+        if (toRelay < 0)
+        {
+            return UnknownCost;
+        }
+
+        int onward = relay.NeighborRttMs(target.Id);
+        return toRelay + (onward >= 0 ? onward : toRelay);
     }
 
     public void OnCallMeMaybe(Peer peer, ReadOnlySpan<byte> body)
@@ -129,9 +166,6 @@ internal sealed class PathService(MeshContext ctx)
             Probe(peer, now, valid);
         }
     }
-
-    private static bool IsBetterRelay(Peer candidate, Peer? currentBest) =>
-        currentBest is null || (candidate.RttMs >= 0 && (currentBest.RttMs < 0 || candidate.RttMs < currentBest.RttMs));
 
     private bool IsUsableRelay(Peer relay, Peer target, long now) =>
         relay.IsAlive(now, T.SessionTimeoutMs) &&

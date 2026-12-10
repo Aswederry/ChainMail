@@ -58,4 +58,10 @@ internal enum MessageKind : byte
 
     /// <summary>How the sender's router looks to behave (<see cref="Nat.NatBehavior"/>), for the connection check. Ignored by older versions.</summary>
     NatInfo = 0x14,
+
+    /// <summary>
+    /// The members the sender is directly connected to, with its ping to each, for choosing the fastest relay
+    /// (protocol 5). Sent instead of <see cref="Neighbors"/> to members who understand it.
+    /// </summary>
+    NeighborLatency = 0x15,
 }

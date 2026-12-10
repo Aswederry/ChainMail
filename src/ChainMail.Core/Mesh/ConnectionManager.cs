@@ -67,7 +67,7 @@ internal sealed class ConnectionManager(MeshContext ctx)
         peer.DisconnectedAt = now;
         peer.NextHandshakeAt = now;
         peer.HandshakeAttempts = 0;
-        peer.RttMs = -1;
+        peer.ResetRtt();
         peer.ClearNeighbors();
         ctx.Gossip.MarkNeighborsChanged();
     }
@@ -172,6 +172,7 @@ internal sealed class ConnectionManager(MeshContext ctx)
         peer.AppVersion = appVersion.Length > 0 ? appVersion : null;
         peer.HelloReceived = true;
         peer.HelloDeadline = 0;
+        ctx.Gossip.MarkNeighborsChanged(); // they may now get pings with the neighbor list
         if (CutOffIfKeyless(peer, MeshContext.Now))
         {
             return;

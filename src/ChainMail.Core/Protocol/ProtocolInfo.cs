@@ -11,8 +11,9 @@ public static class ProtocolInfo
     /// 2 = 0.2: Hello with versions.
     /// 3 = 0.4: network policies (owner, admins, removal) and network key changes.
     /// 4 = 0.5: chat and shared devices.
+    /// 5 = 0.7: members share their ping to each other member, for choosing relays.
     /// </summary>
-    public const ushort Version = 4;
+    public const ushort Version = 5;
 
     /// <summary>Oldest protocol this build still connects to. Raise it only for a breaking change.</summary>
     public const ushort MinCompatible = 1;

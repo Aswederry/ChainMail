@@ -16,6 +16,7 @@ internal sealed class GossipService(MeshContext ctx)
 {
     private readonly List<MemberRecord> _rosterScratch = new();
     private readonly List<NodeId> _neighborsScratch = new();
+    private readonly List<int> _neighborRttScratch = new();
     private readonly List<MemberRecord> _pushScratch = new();
     private long _nextRoster;
     private long _nextNeighbors;
@@ -78,11 +79,11 @@ internal sealed class GossipService(MeshContext ctx)
                     {
                         if (!built)
                         {
-                            FillNeighbors(network, now, _neighborsScratch);
+                            FillNeighbors(network, now);
                             built = true;
                         }
 
-                        SendNeighbors(peer, _neighborsScratch);
+                        SendNeighbors(peer);
                     }
                 }
             }
@@ -100,8 +101,8 @@ internal sealed class GossipService(MeshContext ctx)
 
         SendRoster(peer);
         ctx.Policies.SendTo(peer);
-        FillNeighbors(peer.Network, MeshContext.Now, _neighborsScratch);
-        SendNeighbors(peer, _neighborsScratch);
+        FillNeighbors(peer.Network, MeshContext.Now);
+        SendNeighbors(peer);
         _neighborsDirty = true;
     }
 
@@ -307,7 +308,18 @@ internal sealed class GossipService(MeshContext ctx)
             return;
         }
 
-        ControlMessages.TryReadNeighbors(body, from.GetOrCreateNeighbors());
+        if (ControlMessages.TryReadNeighbors(body, from.GetOrCreateNeighbors()))
+        {
+            from.GetOrCreateNeighborRtt().Clear(); // an older member: neighbors without pings
+        }
+    }
+
+    public void OnNeighborLatency(Peer from, ReadOnlySpan<byte> body)
+    {
+        if (!from.Network.IsJoining)
+        {
+            ControlMessages.TryReadNeighborLatency(body, from.GetOrCreateNeighbors(), from.GetOrCreateNeighborRtt());
+        }
     }
 
     /// <summary>
@@ -524,22 +536,30 @@ internal sealed class GossipService(MeshContext ctx)
         ctx.Log.Warn(Loc.F(CoreStrings.Member_AddressMoved, network.Name, IPv4.Format(previous), IPv4.Format(next)));
     }
 
-    private void FillNeighbors(MeshNetwork network, long now, List<NodeId> destination)
+    /// <summary>First protocol that understands <see cref="MessageKind.NeighborLatency"/>.</summary>
+    public const ushort NeighborLatencyProtocol = 5;
+
+    private void FillNeighbors(MeshNetwork network, long now)
     {
-        destination.Clear();
+        _neighborsScratch.Clear();
+        _neighborRttScratch.Clear();
         foreach (Peer peer in network.Peers.Values)
         {
             if (peer.IsAlive(now, T.SessionTimeoutMs) && peer.Paths.IsDirectActive(now, T.DirectPathTimeoutMs))
             {
-                destination.Add(peer.Id);
+                _neighborsScratch.Add(peer.Id);
+                _neighborRttScratch.Add(peer.SmoothedRttMs);
             }
         }
     }
 
-    private void SendNeighbors(Peer peer, List<NodeId> neighbors)
+    /// <summary>Sends what <see cref="FillNeighbors"/> collected, with pings to members who understand them.</summary>
+    private void SendNeighbors(Peer peer)
     {
         Span<byte> buffer = Scratch.Build;
-        int length = ControlMessages.WriteNeighbors(buffer, neighbors);
+        int length = peer.ProtocolVersion >= NeighborLatencyProtocol
+            ? ControlMessages.WriteNeighborLatency(buffer, _neighborsScratch, _neighborRttScratch)
+            : ControlMessages.WriteNeighbors(buffer, _neighborsScratch);
         ctx.Sender.Send(peer, buffer[..length]);
     }
 

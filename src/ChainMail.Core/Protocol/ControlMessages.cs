@@ -408,6 +408,51 @@ internal static class ControlMessages
         return r.Ok && r.Remaining == 0 ? result : null;
     }
 
+    /// <summary>Unknown ping in a <see cref="MessageKind.NeighborLatency"/> entry.</summary>
+    public const ushort UnknownRtt = ushort.MaxValue;
+
+    /// <summary>Directly connected members with the sender's ping to each, in milliseconds.</summary>
+    public static int WriteNeighborLatency(Span<byte> destination, IReadOnlyList<NodeId> neighbors, IReadOnlyList<int> rttMs)
+    {
+        var w = new SpanWriter(destination[..WireFormat.MaxControlMessage]);
+        w.U8((byte)MessageKind.NeighborLatency);
+        int count = Math.Min(Math.Min(neighbors.Count, 255), (WireFormat.MaxControlMessage - 2) / (NodeId.Size + 2));
+        w.U8((byte)count);
+        for (int i = 0; i < count; i++)
+        {
+            w.Node(neighbors[i]);
+            int rtt = rttMs[i];
+            w.U16(rtt is >= 0 and < UnknownRtt ? (ushort)rtt : UnknownRtt);
+        }
+
+        return w.Position;
+    }
+
+    public static bool TryReadNeighborLatency(ReadOnlySpan<byte> body, HashSet<NodeId> neighbors, Dictionary<NodeId, int> rttMs)
+    {
+        var r = new SpanReader(body);
+        int count = r.U8();
+        if (!r.Ok || r.Remaining != count * (NodeId.Size + 2))
+        {
+            return false;
+        }
+
+        neighbors.Clear();
+        rttMs.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            NodeId id = r.Node();
+            ushort rtt = r.U16();
+            neighbors.Add(id);
+            if (rtt != UnknownRtt)
+            {
+                rttMs[id] = rtt;
+            }
+        }
+
+        return r.Ok;
+    }
+
     /// <summary>Parses a Neighbors control message into an existing set without allocating a new <see cref="HashSet{T}"/>.</summary>
     public static bool TryReadNeighbors(ReadOnlySpan<byte> body, HashSet<NodeId> destination)
     {

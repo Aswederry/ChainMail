@@ -94,6 +94,13 @@ internal sealed class ControlMessageHandler(MeshContext ctx)
                     }
 
                     break;
+                case MessageKind.NeighborLatency:
+                    if (!peer.Network.IsJoining)
+                    {
+                        ctx.Gossip.OnNeighborLatency(peer, body);
+                    }
+
+                    break;
                 case MessageKind.Hello:
                     ctx.Connections.OnHello(peer, body);
                     break;
@@ -155,7 +162,7 @@ internal sealed class ControlMessageHandler(MeshContext ctx)
         long rtt = Math.Max(0, MeshContext.Now - sentAt);
         if (rtt < 60_000)
         {
-            peer.RttMs = (int)rtt;
+            peer.AddRttSample((int)rtt);
         }
 
         if (!peer.Network.IsJoining && origin.IsDirect && observed.IsPublicUnicast)
