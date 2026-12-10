@@ -7,10 +7,15 @@ namespace ChainMail.Core.Updates;
 
 /// <summary>
 /// Describes one release: which exe, its target RID, publish/expiry timestamps, exact size and SHA-256.
-/// Each GitHub release carries this as release.json plus release.json.sig, an ECDSA P-256 signature made
-/// with the maintainer's offline key over a domain-separated encoding. The app installs an update only if
-/// the signature checks out against the public key built into it, so a hijacked GitHub account or a
-/// tampered download can't push code to users.
+/// Each GitHub release carries this as release.json plus release.json.v2.sig, an ECDSA P-256 signature
+/// made with the maintainer's offline key over a domain-separated encoding. The app installs an update
+/// only if the signature checks out against the public key built into it, so a hijacked GitHub account
+/// or a tampered download can't push code to users.
+/// <para>
+/// Releases also carry release.json.sig, the same key's signature over the JSON alone, because that's
+/// what ChainMail 0.4 and earlier check; without it they would refuse every later update. This copy
+/// never reads it.
+/// </para>
 /// </summary>
 public sealed record ReleaseManifest(
     string Version,
@@ -22,7 +27,11 @@ public sealed record ReleaseManifest(
     DateTimeOffset? ExpiresAt = null)
 {
     public const string ManifestAssetName = "release.json";
-    public const string SignatureAssetName = "release.json.sig";
+    /// <summary>The domain-separated signature, the only one this version accepts.</summary>
+    public const string SignatureAssetName = "release.json.v2.sig";
+
+    /// <summary>The plain signature that copies up to 0.4 look for; written, never checked here.</summary>
+    public const string LegacySignatureAssetName = "release.json.sig";
     public const string DefaultRid = "win-x64";
     public static readonly TimeSpan DefaultValidity = TimeSpan.FromDays(365);
 
@@ -59,6 +68,29 @@ public sealed record ReleaseManifest(
     {
         byte[] payload = BuildSignedPayload(manifestJson);
         return Convert.ToBase64String(privateKey.SignData(payload, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+    }
+
+    /// <summary>
+    /// Signs the manifest bytes alone, as ChainMail 0.4 and earlier expect in release.json.sig (release
+    /// tool only). Those versions ignore the fields added since, which this version checks.
+    /// </summary>
+    public static string SignLegacy(ReadOnlySpan<byte> manifestJson, ECDsa privateKey) =>
+        Convert.ToBase64String(privateKey.SignData(manifestJson, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+
+    /// <summary>Whether a release.json.sig would pass the check made by ChainMail 0.4 and earlier (release tool and tests).</summary>
+    public static bool CheckLegacySignature(ReadOnlySpan<byte> manifestJson, string signatureText, ReadOnlySpan<byte> publicKeySpki)
+    {
+        try
+        {
+            using ECDsa key = ECDsa.Create();
+            key.ImportSubjectPublicKeyInfo(publicKeySpki, out _);
+            return key.VerifyData(manifestJson, Convert.FromBase64String(signatureText.Trim()), HashAlgorithmName.SHA256,
+                DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

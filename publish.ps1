@@ -1,7 +1,7 @@
 # Builds the single self-contained ChainMail-<version>.exe (NativeAOT) into dist\.
 #   .\publish.ps1             release build; asks for administrator rights when started
 #   .\publish.ps1 -AsInvoker  dev build, ChainMail-<version>-dev.exe, that starts without a UAC prompt (no virtual adapter)
-#   .\publish.ps1 -Sign       release build plus release.json/.sig in dist\release, ready to attach
+#   .\publish.ps1 -Sign       release build plus release.json and its two signatures in dist\release, ready to attach
 #                             to a GitHub release (needs the release key; see tools\ChainMail.ReleaseTool)
 param([switch]$AsInvoker, [switch]$Sign)
 
@@ -61,5 +61,5 @@ if ($Sign) {
     if ($LASTEXITCODE -ne 0) { throw "Signing failed with exit code $LASTEXITCODE." }
     Write-Host ""
     Write-Host "Attach the three files in $release to a GitHub release tagged v$version, for example:"
-    Write-Host "  gh release create v$version `"$release\$exeName`" `"$release\release.json`" `"$release\release.json.sig`" --title `"ChainMail $version`""
+    Write-Host "  gh release create v$version `"$release\$exeName`" `"$release\release.json`" `"$release\release.json.sig`" `"$release\release.json.v2.sig`" --title `"ChainMail $version`""
 }

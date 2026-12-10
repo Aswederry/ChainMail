@@ -170,13 +170,19 @@ void Sign(string exePath, string outDirectory)
     using ECDsa key = LoadKey(ReadPassphrase("Release key passphrase: "));
     EnsureP256(key);
     string signature = ReleaseManifest.Sign(json, key);
+    string legacySignature = ReleaseManifest.SignLegacy(json, key); // for copies up to 0.4, which check only this
 
-    // Prove the published pair verifies against the pinned release-key.pub file.
+    // Prove both published signatures verify against the pinned release-key.pub file.
     ReleaseManifest.Verify(json, signature, expectedPublicKey, now);
+    if (!ReleaseManifest.CheckLegacySignature(json, legacySignature, expectedPublicKey))
+    {
+        Fail("The signature for older copies doesn't verify against release-key.pub.");
+    }
 
     Directory.CreateDirectory(outDirectory);
     WriteAtomic(Path.Combine(outDirectory, ReleaseManifest.ManifestAssetName), json);
     WriteAtomic(Path.Combine(outDirectory, ReleaseManifest.SignatureAssetName), Encoding.ASCII.GetBytes(signature));
+    WriteAtomic(Path.Combine(outDirectory, ReleaseManifest.LegacySignatureAssetName), Encoding.ASCII.GetBytes(legacySignature));
     Console.WriteLine($"Signed {manifest.FileName} {manifest.Version} ({size:N0} bytes, SHA-256 {hash}).");
 }
 
