@@ -90,7 +90,7 @@ public sealed record NetworkPolicy
 
     /// <summary>Whether the owner named here really created <paramref name="networkId"/>.</summary>
     public bool OwnsNetwork(NetworkId networkId) =>
-        HasOwner && OwnerNonce.Length == OwnerNonceSize && OwnedNetworkId(OwnerKey, OwnerNonce) == networkId;
+        !networkId.IsEmpty && HasOwner && OwnerNonce.Length == OwnerNonceSize && OwnedNetworkId(OwnerKey, OwnerNonce) == networkId;
 
     public NetworkPolicy Sign(StaticIdentity signer, NetworkId networkId)
     {
@@ -185,8 +185,10 @@ public sealed record NetworkPolicy
     {
         if (policy.Version == 0 || policy.Admins.Length > MaxAdmins || policy.Removed.Length > MaxRemoved ||
             (policy.OwnerKey.Length != 0 && policy.OwnerKey.Length != P256.PublicKeySize) ||
-            (policy.HasOwner && policy.OwnerNonce.Length != OwnerNonceSize) ||
+            (policy.HasOwner && (!P256.IsValidPublicKey(policy.OwnerKey) || policy.OwnerNonce.Length != OwnerNonceSize)) ||
             (!policy.HasOwner && policy.OwnerNonce.Length != 0) ||
+            policy.Admins.Any(static a => a.IsEmpty) ||
+            policy.Removed.Any(static r => r.IsEmpty) ||
             policy.Admins.Distinct().Count() != policy.Admins.Length ||
             policy.Removed.Distinct().Count() != policy.Removed.Length ||
             policy.Admins.Any(policy.IsRemoved) ||
@@ -201,6 +203,16 @@ public sealed record NetworkPolicy
 
     internal void Write(ref SpanWriter w)
     {
+        if ((OwnerKey.Length != 0 && OwnerKey.Length != P256.PublicKeySize) ||
+            (OwnerNonce.Length != 0 && OwnerNonce.Length != OwnerNonceSize) ||
+            Admins.Length > MaxAdmins ||
+            Removed.Length > MaxRemoved ||
+            SignerKey.Length != P256.PublicKeySize ||
+            Signature.Length != P256.SignatureSize)
+        {
+            throw new InvalidOperationException("Cannot serialize an invalid or unsigned NetworkPolicy.");
+        }
+
         w.U64(Version);
         w.U8((byte)OwnerKey.Length);
         w.Bytes(OwnerKey);
@@ -229,38 +241,60 @@ public sealed record NetworkPolicy
     internal static bool TryRead(ref SpanReader r, NetworkId networkId, [NotNullWhen(true)] out NetworkPolicy? policy)
     {
         policy = null;
-        ulong version = r.U64();
-        byte[] ownerKey = r.Bytes(Math.Min((int)r.U8(), P256.PublicKeySize + 1)).ToArray();
-        byte[] ownerNonce = r.Bytes(Math.Min((int)r.U8(), OwnerNonceSize + 1)).ToArray();
-        int adminCount = r.U8();
-        if (adminCount > MaxAdmins)
+        if (networkId.IsEmpty)
         {
             return false;
         }
 
-        var admins = new NodeId[adminCount];
+        ulong version = r.U64();
+        int ownerKeyLen = r.U8();
+        if (!r.Ok || (ownerKeyLen != 0 && ownerKeyLen != P256.PublicKeySize) || ownerKeyLen > r.Remaining)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> ownerKeySpan = r.Bytes(ownerKeyLen);
+        int ownerNonceLen = r.U8();
+        if (!r.Ok || (ownerKeyLen == 0 ? ownerNonceLen != 0 : ownerNonceLen != OwnerNonceSize) || ownerNonceLen > r.Remaining)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> ownerNonceSpan = r.Bytes(ownerNonceLen);
+        int adminCount = r.U8();
+        if (!r.Ok || adminCount > MaxAdmins || adminCount * NodeId.Size > r.Remaining)
+        {
+            return false;
+        }
+
+        NodeId[] admins = adminCount == 0 ? [] : new NodeId[adminCount];
         for (int i = 0; i < adminCount; i++)
         {
             admins[i] = r.Node();
         }
 
         int removedCount = r.U8();
-        if (removedCount > MaxRemoved)
+        if (!r.Ok || removedCount > MaxRemoved || removedCount * NodeId.Size > r.Remaining)
         {
             return false;
         }
 
-        var removed = new NodeId[removedCount];
+        NodeId[] removed = removedCount == 0 ? [] : new NodeId[removedCount];
         for (int i = 0; i < removedCount; i++)
         {
             removed[i] = r.Node();
         }
 
+        if (r.Remaining < 1 + 4 + 8 + P256.PublicKeySize + P256.SignatureSize)
+        {
+            return false;
+        }
+
         byte flags = r.U8();
         uint keyEpoch = r.U32();
         ulong keyTag = r.U64();
-        byte[] signerKey = r.Bytes(P256.PublicKeySize).ToArray();
-        byte[] signature = r.Bytes(P256.SignatureSize).ToArray();
+        ReadOnlySpan<byte> signerKeySpan = r.Bytes(P256.PublicKeySize);
+        ReadOnlySpan<byte> signatureSpan = r.Bytes(P256.SignatureSize);
         if (!r.Ok || (flags & ~FlagInvitesAdminsOnly) != 0)
         {
             return false;
@@ -269,15 +303,15 @@ public sealed record NetworkPolicy
         var read = new NetworkPolicy
         {
             Version = version,
-            OwnerKey = ownerKey,
-            OwnerNonce = ownerNonce,
+            OwnerKey = ownerKeyLen == 0 ? [] : ownerKeySpan.ToArray(),
+            OwnerNonce = ownerNonceLen == 0 ? [] : ownerNonceSpan.ToArray(),
             Admins = admins,
             Removed = removed,
             InvitesAdminsOnly = (flags & FlagInvitesAdminsOnly) != 0,
             KeyEpoch = keyEpoch,
             KeyTag = keyTag,
-            SignerKey = signerKey,
-            Signature = signature,
+            SignerKey = signerKeySpan.ToArray(),
+            Signature = signatureSpan.ToArray(),
         };
 
         if (!IsWellFormed(read) || (read.HasOwner && !read.OwnsNetwork(networkId)) || !read.VerifySignature(networkId))

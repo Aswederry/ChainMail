@@ -1,30 +1,36 @@
-using ChainMail.App.Resources;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Security;
 using System.Text;
+using ChainMail.App.Resources;
 
 namespace ChainMail.App.Services.Integration;
 
 /// <summary>
 /// Starts ChainMail when the user signs in. Windows won't start an app that needs administrator
-/// rights from the Run key, so this is a Task Scheduler task that runs with the highest privileges
-/// at logon. It runs the protected copy in Program Files (see <see cref="AppInstall"/>).
+/// rights from the Run key, so this is a per-user Task Scheduler task (keyed by SID) that runs
+/// with the highest privileges at logon using the protected copy in Program Files.
 /// </summary>
 internal static class StartupTask
 {
     public const string TrayArgument = "--tray";
-    private const string TaskName = "ChainMail";
+    private const string LegacyTaskName = "ChainMail";
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
 
+    private static string TaskName => $"ChainMail-{Win32Security.GetCurrentUserSid()}";
     private static string SchtasksPath { get; } = Path.Combine(Environment.SystemDirectory, "schtasks.exe");
 
-    public static bool IsRegistered() => RunSchtasks(["/Query", "/TN", TaskName], out _) == 0;
+    public static bool IsRegistered() =>
+        RunSchtasks(["/Query", "/TN", TaskName], out _) == 0 ||
+        RunSchtasks(["/Query", "/TN", LegacyTaskName], out _) == 0;
 
     public static void Register()
     {
         AppInstall.EnsureCurrent();
+        Win32Security.EnsureNoReparsePoints(AppPaths.Root, rejectUnc: true);
 
-        // The XML goes in the data folder, which only administrators can write when elevated.
-        string xmlPath = Path.Combine(AppPaths.Root, "startup-task.xml");
+        // Unique XML name in the admin-only data folder prevents collisions or races.
+        string xmlPath = Path.Combine(AppPaths.Root, $"startup-task.{Guid.NewGuid():N}.xml");
         File.WriteAllText(xmlPath, BuildXml(), Encoding.Unicode);
         try
         {
@@ -32,18 +38,30 @@ internal static class StartupTask
             {
                 throw new InvalidOperationException(Loc.F(Strings.Startup_TaskCreateFailed, output.Trim()));
             }
+
+            // Migrate away from the old shared task name if it exists.
+            if (RunSchtasks(["/Query", "/TN", LegacyTaskName], out _) == 0)
+            {
+                RunSchtasks(["/Delete", "/TN", LegacyTaskName, "/F"], out _);
+            }
         }
         finally
         {
-            File.Delete(xmlPath);
+            try { File.Delete(xmlPath); } catch { }
         }
     }
 
     public static void Unregister()
     {
-        if (IsRegistered() && RunSchtasks(["/Delete", "/TN", TaskName, "/F"], out string output) != 0)
+        if (RunSchtasks(["/Query", "/TN", TaskName], out _) == 0 &&
+            RunSchtasks(["/Delete", "/TN", TaskName, "/F"], out string output) != 0)
         {
             throw new InvalidOperationException(Loc.F(Strings.Startup_TaskRemoveFailed, output.Trim()));
+        }
+
+        if (RunSchtasks(["/Query", "/TN", LegacyTaskName], out _) == 0)
+        {
+            RunSchtasks(["/Delete", "/TN", LegacyTaskName, "/F"], out _);
         }
 
         AppInstall.RemoveIfUnused();
@@ -51,7 +69,7 @@ internal static class StartupTask
 
     private static string BuildXml()
     {
-        string user = SecurityElement.Escape($@"{Environment.UserDomainName}\{Environment.UserName}");
+        string userSid = SecurityElement.Escape(Win32Security.GetCurrentUserSid());
         string command = SecurityElement.Escape(AppInstall.ExePath);
         string directory = SecurityElement.Escape(AppInstall.Directory);
         return $"""
@@ -63,12 +81,12 @@ internal static class StartupTask
               <Triggers>
                 <LogonTrigger>
                   <Enabled>true</Enabled>
-                  <UserId>{user}</UserId>
+                  <UserId>{userSid}</UserId>
                 </LogonTrigger>
               </Triggers>
               <Principals>
                 <Principal id="Author">
-                  <UserId>{user}</UserId>
+                  <UserId>{userSid}</UserId>
                   <LogonType>InteractiveToken</LogonType>
                   <RunLevel>HighestAvailable</RunLevel>
                 </Principal>
@@ -117,11 +135,28 @@ internal static class StartupTask
             psi.ArgumentList.Add(argument);
         }
 
-        using Process process = Process.Start(psi) ?? throw new InvalidOperationException("Couldn't start schtasks.exe.");
-        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
-        string stderr = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        output = stderr.Length > 0 ? stderr : stdout.Result;
-        return process.ExitCode;
+        try
+        {
+            using Process process = Process.Start(psi) ?? throw new InvalidOperationException("Couldn't start schtasks.exe.");
+            Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync();
+            Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit((int)Timeout.TotalMilliseconds))
+            {
+                try { process.Kill(entireProcessTree: true); } catch { }
+                output = "schtasks.exe timed out.";
+                return -1;
+            }
+
+            Task.WaitAll([stdoutTask, stderrTask], TimeSpan.FromSeconds(2));
+            string stdout = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : "";
+            string stderr = stderrTask.IsCompletedSuccessfully ? stderrTask.Result : "";
+            output = stderr.Length > 0 ? stderr : stdout;
+            return process.ExitCode;
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            output = ex.Message;
+            return -1;
+        }
     }
 }

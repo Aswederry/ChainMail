@@ -70,6 +70,19 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
 
     private bool _originalStartWithWindows;
     private bool _startupStateKnown;
+    private bool _userChangedStartWithWindows;
+    private bool _closed;
+    private readonly Task _startupLoadTask;
+
+    partial void OnStartWithWindowsChanged(bool value)
+    {
+        if (!_loadingStartupState)
+        {
+            _userChangedStartWithWindows = true;
+        }
+    }
+
+    private bool _loadingStartupState;
 
     /// <summary>Plays the chime at the chosen volume, so it can be tried before saving.</summary>
     [RelayCommand]
@@ -93,7 +106,13 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         _notificationSound = owner.Preferences.NotificationSound;
         _notificationVolume = Math.Clamp(owner.Preferences.NotificationVolume, 0, 100);
         _inStartMenu = StartMenuShortcut.Exists;
-        _ = LoadStartupStateAsync();
+        _startupLoadTask = LoadStartupStateAsync();
+    }
+
+    protected override void Close()
+    {
+        _closed = true;
+        base.Close();
     }
 
     public string NodeIdText { get; }
@@ -128,7 +147,19 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         {
             bool registered = await Task.Run(StartupTask.IsRegistered);
             _originalStartWithWindows = registered;
-            StartWithWindows = registered;
+            if (!_userChangedStartWithWindows)
+            {
+                _loadingStartupState = true;
+                try
+                {
+                    StartWithWindows = registered;
+                }
+                finally
+                {
+                    _loadingStartupState = false;
+                }
+            }
+
             _startupStateKnown = true;
         }
         catch (Exception ex)
@@ -214,7 +245,12 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
         IsWorking = true;
         try
         {
-            if (_startupStateKnown && StartWithWindows != _originalStartWithWindows)
+            if (!_startupStateKnown && _userChangedStartWithWindows)
+            {
+                await _startupLoadTask;
+            }
+
+            if ((_startupStateKnown || _userChangedStartWithWindows) && StartWithWindows != _originalStartWithWindows)
             {
                 await Task.Run(StartWithWindows ? StartupTask.Register : StartupTask.Unregister);
                 _originalStartWithWindows = StartWithWindows;
@@ -263,9 +299,13 @@ public sealed partial class SettingsDialogViewModel : DialogViewModel
             Owner.Preferences.Save();
         }
 
-        Owner.CloseDialog();
+        if (!_closed && ReferenceEquals(Owner.Dialog, this))
+        {
+            Owner.CloseDialog();
+        }
+
         Owner.Refresh();
-        if (languageChanged)
+        if (languageChanged && !_closed)
         {
             Owner.OpenDialog(new ConfirmDialogViewModel(Owner, Strings.Language_RestartTitle, Strings.Language_RestartText, Strings.Language_RestartButton, Owner.Updates.Restart));
         }

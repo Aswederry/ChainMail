@@ -1,6 +1,8 @@
 using ChainMail.Core.Config;
+using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Model;
 using ChainMail.Core.Net;
+using ChainMail.Core.Protocol;
 
 namespace ChainMail.Core.Mesh;
 
@@ -17,7 +19,7 @@ public static class SavedState
             {
                 id = NodeId.FromPublicKey(Convert.FromBase64String(publicKey));
             }
-            catch (FormatException)
+            catch (Exception ex) when (ex is FormatException or ArgumentException)
             {
             }
         }
@@ -30,6 +32,11 @@ public static class SavedState
                 continue;
             }
 
+            NetworkPolicy? policy = TryReadLatestPolicy(saved.Policies, networkId);
+            MemberRole myRole = policy is not null ? policy.RoleOf(id) : MemberRole.Admin;
+            bool invitesAdminsOnly = policy?.InvitesAdminsOnly == true;
+            bool hasOwner = policy?.HasOwner == true;
+
             var members = new List<MemberSnapshot>(saved.Members.Count);
             foreach (MemberConfig member in saved.Members)
             {
@@ -38,20 +45,37 @@ public static class SavedState
                     continue;
                 }
 
-                members.Add(new MemberSnapshot(memberId, member.Name, member.Ip, PeerStatus.Offline, -1, "Offline", null, 0, 0));
+                if (policy is not null && policy.IsRemoved(memberId))
+                {
+                    continue;
+                }
+
+                string cleanMemberName = Log.SanitizeText(member.Name);
+                MemberRole role = policy is not null ? policy.RoleOf(memberId) : MemberRole.Admin;
+                members.Add(new MemberSnapshot(memberId, cleanMemberName, member.Ip, PeerStatus.Offline, -1, "Offline", null, 0, 0, Role: role));
             }
 
             members.Sort(static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Name, b.Name));
             string subnet = IPv4.TryParse(saved.Subnet, out uint subnetBase)
                 ? $"{IPv4.Format(subnetBase)}/{MeshNetwork.PrefixLength}"
-                : saved.Subnet;
-            networks.Add(new NetworkSnapshot(networkId, saved.Name, saved.MyIp, subnet, false, members));
+                : Log.SanitizeText(saved.Subnet);
+            networks.Add(new NetworkSnapshot(
+                networkId,
+                Log.SanitizeText(saved.Name),
+                saved.MyIp,
+                subnet,
+                false,
+                members,
+                IsOn: !saved.Off,
+                MyRole: myRole,
+                InvitesAdminsOnly: invitesAdminsOnly,
+                HasOwner: hasOwner));
         }
 
         networks.Sort(static (a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Name, b.Name));
         return new NodeSnapshot(
             id,
-            config.DisplayName,
+            Log.SanitizeText(config.DisplayName),
             config.UdpPort,
             TunnelAvailable: false,
             PublicEndpoint: null,
@@ -59,6 +83,38 @@ public static class SavedState
             OpenInvites: 0,
             RelayedBytes: 0,
             networks);
+    }
+
+    private static NetworkPolicy? TryReadLatestPolicy(List<string> encodedPolicies, NetworkId networkId)
+    {
+        NetworkPolicy? latest = null;
+        foreach (string encoded in encodedPolicies)
+        {
+            if (string.IsNullOrWhiteSpace(encoded))
+            {
+                continue;
+            }
+
+            try
+            {
+                byte[] bytes = Convert.FromBase64String(encoded);
+                var reader = new SpanReader(bytes);
+                if (!NetworkPolicy.TryRead(ref reader, networkId, out NetworkPolicy? parsed) || reader.Remaining != 0)
+                {
+                    continue;
+                }
+
+                if (latest is null || NetworkPolicy.MayReplace(latest, parsed))
+                {
+                    latest = parsed;
+                }
+            }
+            catch (FormatException)
+            {
+            }
+        }
+
+        return latest;
     }
 
     /// <summary>A live snapshot as it looks once the node stops: joins dropped, every member offline.</summary>

@@ -145,8 +145,28 @@ internal sealed class NameTable
     /// <summary>A DNS label for a name: letters without accents, digits, and hyphens in place of anything else.</summary>
     internal static string Label(string name, string fallback)
     {
-        var sb = new StringBuilder(name.Length);
-        foreach (char c in name.Normalize(NormalizationForm.FormKD))
+        string normalized;
+        try
+        {
+            normalized = name.Normalize(NormalizationForm.FormKD);
+        }
+        catch (ArgumentException)
+        {
+            // Invalid unpaired UTF-16 surrogates: fall back to stripping them safely.
+            var cleaned = new StringBuilder(name.Length);
+            foreach (Rune rune in name.EnumerateRunes())
+            {
+                if (rune != Rune.ReplacementChar)
+                {
+                    cleaned.Append(rune);
+                }
+            }
+
+            normalized = cleaned.ToString().Normalize(NormalizationForm.FormKD);
+        }
+
+        var sb = new StringBuilder(normalized.Length);
+        foreach (char c in normalized)
         {
             if (char.IsAsciiLetterOrDigit(c))
             {

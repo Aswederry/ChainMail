@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -8,6 +9,8 @@ namespace ChainMail.App.Services.Integration;
 /// <summary>Runs netsh for firewall rules, and checks values before they reach its command line.</summary>
 internal static class Netsh
 {
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
+
     public static bool TryParseIPv4(string? text, out string address)
     {
         address = "";
@@ -34,6 +37,8 @@ internal static class Netsh
         return true;
     }
 
+    public static bool IsValidPort(int port) => port is >= 1 and <= 65535;
+
     public static int Run(string[] arguments, out string output)
     {
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "netsh.exe"))
@@ -52,17 +57,22 @@ internal static class Netsh
         try
         {
             using Process process = Process.Start(start) ?? throw new InvalidOperationException("netsh didn't start.");
-            Task<string> error = process.StandardError.ReadToEndAsync();
-            output = process.StandardOutput.ReadToEnd() + error.GetAwaiter().GetResult();
-            if (!process.WaitForExit(TimeSpan.FromSeconds(15)))
+            Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync();
+            Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit((int)Timeout.TotalMilliseconds))
             {
-                process.Kill();
+                try { process.Kill(entireProcessTree: true); } catch { }
+                output = "netsh timed out.";
                 return -1;
             }
 
+            Task.WaitAll([stdoutTask, stderrTask], TimeSpan.FromSeconds(2));
+            string stdout = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : "";
+            string stderr = stderrTask.IsCompletedSuccessfully ? stderrTask.Result : "";
+            output = stdout + stderr;
             return process.ExitCode;
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
             output = ex.Message;
             return -1;

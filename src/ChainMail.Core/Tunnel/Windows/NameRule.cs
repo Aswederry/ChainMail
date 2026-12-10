@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -41,6 +43,16 @@ public static partial class NameRule
     /// <summary>Sends .chainmail lookups to <paramref name="server"/>. Needs administrator rights.</summary>
     public static void Install(string suffix, string server)
     {
+        if (!IsValidSuffix(suffix))
+        {
+            throw new ArgumentException("Invalid DNS suffix.", nameof(suffix));
+        }
+
+        if (!IPAddress.TryParse(server, out IPAddress? ip) || ip.AddressFamily != AddressFamily.InterNetwork || !IPAddress.IsLoopback(ip))
+        {
+            throw new ArgumentException("DNS server must be a loopback IPv4 address.", nameof(server));
+        }
+
         // Volatile: Windows forgets the rule at restart, so a crash can't leave it in place for long.
         using RegistryKey parent = Registry.LocalMachine.CreateSubKey(PolicyKey, writable: true);
         parent.DeleteSubKey(RuleKey, throwOnMissingSubKey: false); // one saved by an earlier version
@@ -49,12 +61,30 @@ public static partial class NameRule
             key.SetValue("Version", 2, RegistryValueKind.DWord);
             key.SetValue("Name", new[] { "." + suffix }, RegistryValueKind.MultiString);
             key.SetValue("ConfigOptions", GenericDnsServers, RegistryValueKind.DWord);
-            key.SetValue("GenericDNSServers", server, RegistryValueKind.String);
+            key.SetValue("GenericDNSServers", ip.ToString(), RegistryValueKind.String);
             key.SetValue("IPSECCARestriction", "", RegistryValueKind.String);
             key.SetValue("Comment", "ChainMail", RegistryValueKind.String);
         }
 
         Apply();
+    }
+
+    private static bool IsValidSuffix(string? suffix)
+    {
+        if (string.IsNullOrEmpty(suffix) || suffix.Length > 63 || suffix[0] is '.' or '-' || suffix[^1] is '.' or '-')
+        {
+            return false;
+        }
+
+        foreach (char c in suffix)
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && c is not '.' and not '-')
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public static void Remove()

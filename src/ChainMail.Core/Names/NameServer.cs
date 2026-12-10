@@ -219,7 +219,8 @@ public sealed class NameServer : IDisposable
                 return name.Length > 0;
             }
 
-            if (length > 63 || position + length > message.Length || sb.Length + length > 253)
+            int sep = sb.Length > 0 ? 1 : 0;
+            if (length > 63 || position + length > message.Length || sb.Length + sep + length > 253)
             {
                 return false; // compression pointers have no place in a question
             }

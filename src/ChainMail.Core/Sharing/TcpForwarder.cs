@@ -11,6 +11,8 @@ internal sealed class TcpForwarder : IDisposable
     private const int MaxConnectionsPerMember = 16;
     private const int BufferSize = 16 * 1024;
     private const int ConnectTimeoutMs = 5000;
+    private const int IdleTimeoutMs = 5 * 60 * 1000;
+    private const int HalfCloseTimeoutMs = 30 * 1000;
 
     private readonly Socket _listener;
     private readonly IPEndPoint _device;
@@ -18,6 +20,7 @@ internal sealed class TcpForwarder : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Socket, IPAddress> _clients = new();
     private int _active;
+    private int _disposed;
 
     private TcpForwarder(Socket listener, IPEndPoint device, Func<IPAddress, bool> admit)
     {
@@ -48,12 +51,26 @@ internal sealed class TcpForwarder : IDisposable
 
     public void Dispose()
     {
-        _cts.Cancel();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
         _listener.Dispose();
         foreach (Socket client in _clients.Keys)
         {
             client.Dispose();
         }
+
+        _cts.Dispose();
     }
 
     /// <summary>Closes the connections of anyone who is no longer a member.</summary>
@@ -123,7 +140,13 @@ internal sealed class TcpForwarder : IDisposable
             device.NoDelay = true;
             client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true); // notice members that vanish
             device.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
-            await Task.WhenAll(Pump(client, device, ct), Pump(device, client, ct)).ConfigureAwait(false);
+            using var connCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            Task a = Pump(client, device, connCts);
+            Task b = Pump(device, client, connCts);
+            Task first = await Task.WhenAny(a, b).ConfigureAwait(false);
+            // Once one direction closes, enforce a bounded half-close timeout on the remaining direction.
+            connCts.CancelAfter(HalfCloseTimeoutMs);
+            await Task.WhenAll(a, b).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is SocketException or OperationCanceledException or ObjectDisposedException)
         {
@@ -139,14 +162,21 @@ internal sealed class TcpForwarder : IDisposable
     }
 
     /// <summary>Copies one direction until it ends, then passes the end on; an error closes both sides.</summary>
-    private static async Task Pump(Socket from, Socket to, CancellationToken ct)
+    private static async Task Pump(Socket from, Socket to, CancellationTokenSource connCts)
     {
+        CancellationToken ct = connCts.Token;
         byte[] buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
         try
         {
             while (true)
             {
-                int read = await from.ReceiveAsync(buffer.AsMemory(), SocketFlags.None, ct).ConfigureAwait(false);
+                int read;
+                using (var idle = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    idle.CancelAfter(IdleTimeoutMs);
+                    read = await from.ReceiveAsync(buffer.AsMemory(), SocketFlags.None, idle.Token).ConfigureAwait(false);
+                }
+
                 if (read == 0)
                 {
                     break;
@@ -155,7 +185,9 @@ internal sealed class TcpForwarder : IDisposable
                 int sent = 0;
                 while (sent < read)
                 {
-                    sent += await to.SendAsync(buffer.AsMemory(sent, read - sent), SocketFlags.None, ct).ConfigureAwait(false);
+                    using var writeTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    writeTimeout.CancelAfter(IdleTimeoutMs);
+                    sent += await to.SendAsync(buffer.AsMemory(sent, read - sent), SocketFlags.None, writeTimeout.Token).ConfigureAwait(false);
                 }
             }
 
@@ -163,6 +195,7 @@ internal sealed class TcpForwarder : IDisposable
         }
         catch (Exception ex) when (ex is SocketException or OperationCanceledException or ObjectDisposedException)
         {
+            try { connCts.Cancel(); } catch (ObjectDisposedException) { }
             from.Dispose();
             to.Dispose();
         }

@@ -22,6 +22,7 @@ internal sealed class MemberPresenceWatcher : IDisposable
     private readonly Dictionary<NetworkId, DateTime> _networkOnSince = [];
     private readonly Lock _gate = new();
     private DateTime _onSince = DateTime.MaxValue;
+    private int _disposed;
 
     public MemberPresenceWatcher(NodeHost host)
     {
@@ -35,15 +36,32 @@ internal sealed class MemberPresenceWatcher : IDisposable
     /// <summary>One member came online (true) or went offline, for the network's chat.</summary>
     public event Action<NetworkId, string, bool>? MemberChanged;
 
-    public void Dispose() => _timer.Dispose();
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        _timer.Dispose();
+    }
 
     private void Poll()
     {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
         var came = new List<string>();
         var went = new List<string>();
         var changes = new List<(NetworkId, string, bool)>();
         lock (_gate)
         {
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                return;
+            }
             if (!_host.IsOn)
             {
                 _onSince = DateTime.MaxValue;
@@ -113,6 +131,11 @@ internal sealed class MemberPresenceWatcher : IDisposable
             {
                 _networkOnSince.Remove(id);
             }
+        }
+
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
         }
 
         foreach ((NetworkId network, string name, bool online) in changes)

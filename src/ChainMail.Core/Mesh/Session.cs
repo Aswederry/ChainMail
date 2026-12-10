@@ -11,12 +11,13 @@ internal sealed class Session
 {
     private bool _pendingConfirmation;
 
-    public Session(uint localIndex, uint remoteIndex, Peer peer, bool isInitiator, SessionKeys keys, long now, bool pendingConfirmation = false)
+    public Session(uint localIndex, uint remoteIndex, Peer peer, bool isInitiator, SessionKeys keys, long now, bool pendingConfirmation = false, bool usesOldKey = false)
     {
         LocalIndex = localIndex;
         RemoteIndex = remoteIndex;
         Peer = peer;
         IsInitiator = isInitiator;
+        UsesOldKey = usesOldKey;
         CreatedAt = now;
         _pendingConfirmation = pendingConfirmation;
         Cipher = new TransportCipher(keys.Send, keys.Receive);
@@ -31,6 +32,8 @@ internal sealed class Session
     public Peer Peer { get; }
 
     public bool IsInitiator { get; }
+
+    public bool UsesOldKey { get; }
 
     public long CreatedAt { get; }
 

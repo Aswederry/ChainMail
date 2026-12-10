@@ -216,6 +216,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    private bool? _lastUdpPortOn;
+    private int _lastUdpPortValue;
+
     public void Refresh()
     {
         NodeSnapshot snapshot = _host.GetSnapshot();
@@ -226,7 +229,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         AdapterStatus = snapshot.TunnelAvailable ? Strings.Adapter_Ready : on ? Strings.Adapter_Missing : Strings.Adapter_Off;
         AdapterProblem = on ? _host.AdapterProblem : null;
         PublicEndpoint = snapshot.PublicEndpoint;
-        UdpPortText = on ? Loc.F(Strings.Main_UdpPort, snapshot.UdpPort) : Strings.Main_NotListening;
+        if (!_lastUdpPortOn.HasValue || _lastUdpPortOn.Value != on || _lastUdpPortValue != snapshot.UdpPort)
+        {
+            _lastUdpPortOn = on;
+            _lastUdpPortValue = snapshot.UdpPort;
+            UdpPortText = on ? Loc.F(Strings.Main_UdpPort, snapshot.UdpPort) : Strings.Main_NotListening;
+        }
 
         NatWarning = snapshot.LooksSymmetricNat
             ? Strings.Main_SymmetricNatWarning

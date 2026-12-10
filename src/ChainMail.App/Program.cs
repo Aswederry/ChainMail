@@ -84,7 +84,7 @@ internal static class Program
             }
 
             Log.FilePath = AppPaths.LogFile;
-            Localization.Apply(AppPreferences.Load().Language);
+            Localization.Apply(AppPreferences.LoadCached().Language);
             if (args.Contains(Services.Integration.AppInstall.UninstallArgument))
             {
                 return Services.Integration.Uninstaller.Run();

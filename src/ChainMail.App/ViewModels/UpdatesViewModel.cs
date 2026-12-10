@@ -103,7 +103,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
 
     public async Task CheckAsync(bool manual)
     {
-        if (IsBusy)
+        if (IsBusy || Volatile.Read(ref _disposed) != 0)
         {
             return;
         }
@@ -115,9 +115,25 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
             Status = Strings.Update_Checking;
         }
 
+        CancellationToken token;
         try
         {
-            AvailableUpdate? update = await Task.Run(() => _service.CheckAsync(_stop.Token));
+            token = _stop.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            IsBusy = false;
+            return;
+        }
+
+        try
+        {
+            AvailableUpdate? update = await Task.Run(() => _service.CheckAsync(token), token);
+            if (token.IsCancellationRequested || Volatile.Read(ref _disposed) != 0)
+            {
+                return;
+            }
+
             Available = update;
             if (update is null)
             {
@@ -141,7 +157,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
                 }
             }
         }
-        catch (Exception ex) when (!_stop.IsCancellationRequested)
+        catch (Exception ex) when (!token.IsCancellationRequested && Volatile.Read(ref _disposed) == 0)
         {
             // Anything a server sends must not take the app down.
             if (ex is CryptographicException)
@@ -173,7 +189,17 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanInstallUpdate))]
     private async Task InstallUpdate()
     {
-        if (Available is not { } update)
+        if (Available is not { } update || Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
+        CancellationToken token;
+        try
+        {
+            token = _stop.Token;
+        }
+        catch (ObjectDisposedException)
         {
             return;
         }
@@ -185,8 +211,8 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
         var progress = new Progress<double>(value => Progress = value * 100);
         try
         {
-            string download = await Task.Run(() => _service.DownloadAsync(update, progress, _stop.Token));
-            _stop.Token.ThrowIfCancellationRequested();
+            string download = await Task.Run(() => _service.DownloadAsync(update, progress, token), token);
+            token.ThrowIfCancellationRequested();
 
             // Decided now, not before the download: the window may have been hidden meanwhile.
             bool hidden = IsWindowHidden();
@@ -194,7 +220,7 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
             _swap = Task.Run(() => UpdateService.SwapAndStart(update, download, hidden));
             await _swap;
         }
-        catch (Exception ex) when (!_stop.IsCancellationRequested)
+        catch (Exception ex) when (!token.IsCancellationRequested && Volatile.Read(ref _disposed) == 0)
         {
             Log.Warn(Loc.F(Strings.Update_Failed, ex.Message));
             Status = ex is OperationCanceledException
@@ -239,16 +265,29 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
     /// <summary>Starts a fresh copy of ChainMail and exits this one (for example after a language change).</summary>
     public void Restart()
     {
-        if (Environment.ProcessPath is not { } exePath)
+        string? exePath;
+        if (AppInstall.CanInstall && (AppInstall.IsRunningInstalledCopy || File.Exists(AppInstall.ExePath)))
+        {
+            // When elevated and installed, always prefer the protected Program Files copy rather than
+            // relaunching from a user-writable folder like Downloads.
+            exePath = AppInstall.ExePath;
+        }
+        else
+        {
+            exePath = Environment.ProcessPath;
+        }
+
+        if (exePath is null)
         {
             return;
         }
 
         try
         {
+            Win32Security.EnsureNoReparsePoints(Path.GetDirectoryName(exePath)!, rejectUnc: true);
             UpdateService.Start(exePath, IsWindowHidden());
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or UpdateException or InvalidOperationException)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or UpdateException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             Log.Warn(ex.Message);
             return;
@@ -265,10 +304,23 @@ internal sealed partial class UpdatesViewModel : ObservableObject, IDisposable
         _preferences.Save();
     }
 
+    private int _disposed;
+
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         _timer.Stop();
-        _stop.Cancel();
+        try
+        {
+            _stop.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
 
         // A swap that has begun must finish, or ChainMail.exe could be left missing.
         try

@@ -6,7 +6,9 @@ namespace ChainMail.Tests;
 
 public class ReleaseManifestTests
 {
-    private static readonly ReleaseManifest Sample = new("0.2.1", "ChainMail.exe", 21_000_000, new string('A', 64));
+    private static readonly DateTimeOffset SamplePublished = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset SampleExpires = SamplePublished + TimeSpan.FromDays(365);
+    private static readonly ReleaseManifest Sample = new("0.2.1", "ChainMail.exe", 21_000_000, new string('A', 64), ReleaseManifest.DefaultRid, SamplePublished, SampleExpires);
 
     [Fact]
     public void SignedManifest_Verifies()
@@ -15,8 +17,19 @@ public class ReleaseManifestTests
         byte[] json = Sample.ToJson();
         string signature = ReleaseManifest.Sign(json, key);
 
-        ReleaseManifest verified = ReleaseManifest.Verify(json, signature, key.ExportSubjectPublicKeyInfo());
+        ReleaseManifest verified = ReleaseManifest.Verify(json, signature, key.ExportSubjectPublicKeyInfo(), SamplePublished + TimeSpan.FromDays(1));
         Assert.Equal(Sample, verified);
+    }
+
+    [Fact]
+    public void ExpiredManifest_AndNullSignature_AreRejected()
+    {
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        byte[] json = Sample.ToJson();
+        string signature = ReleaseManifest.Sign(json, key);
+
+        Assert.Throws<CryptographicException>(() => ReleaseManifest.Verify(json, signature, key.ExportSubjectPublicKeyInfo(), SampleExpires + TimeSpan.FromSeconds(1)));
+        Assert.Throws<CryptographicException>(() => ReleaseManifest.Verify(json, null, key.ExportSubjectPublicKeyInfo(), SamplePublished));
     }
 
     [Fact]
@@ -77,6 +90,7 @@ public class ReleaseManifestTests
     [InlineData("0.2.0", "0.2.0")]
     [InlineData("v1.10.3", "1.10.3")]
     [InlineData(" 0.3.0 ", "0.3.0")]
+    [InlineData("vvvv1.2.3", null)]
     [InlineData("0.2", null)]
     [InlineData("0.2.0.1", null)]
     [InlineData("latest", null)]

@@ -105,6 +105,17 @@ internal static partial class P256
         0xB3EBBD55_769886BCUL,
         0x5AC635D8_AA3A93E7UL);
 
+    // NIST P-256 group order n and floor(n / 2) for canonical low-s ECDSA normalization (little-endian limbs).
+    private const ulong N0 = 0xF3B9CAC2_FC632551UL;
+    private const ulong N1 = 0xBCE6FAAD_A7179E84UL;
+    private const ulong N2 = 0xFFFFFFFF_FFFFFFFFUL;
+    private const ulong N3 = 0xFFFFFFFF_00000000UL;
+
+    private const ulong HalfN0 = 0x79DCE561_7E3192A8UL;
+    private const ulong HalfN1 = 0xDE737D56_D38BCF42UL;
+    private const ulong HalfN2 = 0x7FFFFFFF_FFFFFFFFUL;
+    private const ulong HalfN3 = 0x7FFFFFFF_80000000UL;
+
     private static readonly nint s_ecdhAlg = OpenAlgorithm("ECDH_P256");
     private static readonly nint s_ecdsaAlg = OpenAlgorithm("ECDSA_P256");
     private static readonly nint s_sha256AlgNamePtr = Marshal.StringToHGlobalUni("SHA256");
@@ -272,6 +283,7 @@ internal static partial class P256
             }
         }
 
+        NormalizeLowS(signature.AsSpan(32, 32));
         return signature;
     }
 
@@ -289,7 +301,7 @@ internal static partial class P256
     /// <summary>Zero-allocation ECDSA-SHA256 verification assuming <paramref name="publicKey"/> already passed <see cref="IsValidPublicKey"/>.</summary>
     internal static unsafe bool VerifyValidated(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
     {
-        if (signature.Length != SignatureSize || publicKey.Length != PublicKeySize)
+        if (signature.Length != SignatureSize || publicKey.Length != PublicKeySize || !IsCanonicalLowS(signature.Slice(32, 32)))
         {
             return false;
         }
@@ -351,7 +363,8 @@ internal static partial class P256
         Span<byte> secondDestination,
         bool validateRemote = true)
     {
-        if (firstDestination.Length < SharedSecretSize ||
+        if (remotePublicKey.Length != PublicKeySize ||
+            firstDestination.Length < SharedSecretSize ||
             secondDestination.Length < SharedSecretSize ||
             (validateRemote && !IsValidPublicKey(remotePublicKey)))
         {
@@ -526,6 +539,70 @@ internal static partial class P256
         BinaryPrimitives.WriteUInt32LittleEndian(blob, magic);
         BinaryPrimitives.WriteUInt32LittleEndian(blob[4..], 32);
         publicKey.CopyTo(blob[8..]);
+    }
+
+    /// <summary>Returns true iff the 32-byte big-endian scalar satisfies 1 ≤ s ≤ floor(n / 2).</summary>
+    internal static bool IsCanonicalLowS(ReadOnlySpan<byte> sBytes)
+    {
+        if (sBytes.Length != 32)
+        {
+            return false;
+        }
+
+        ulong l3 = BinaryPrimitives.ReadUInt64BigEndian(sBytes);
+        ulong l2 = BinaryPrimitives.ReadUInt64BigEndian(sBytes[8..]);
+        ulong l1 = BinaryPrimitives.ReadUInt64BigEndian(sBytes[16..]);
+        ulong l0 = BinaryPrimitives.ReadUInt64BigEndian(sBytes[24..]);
+        if ((l0 | l1 | l2 | l3) == 0)
+        {
+            return false;
+        }
+
+        return CompareU256(l0, l1, l2, l3, HalfN0, HalfN1, HalfN2, HalfN3) <= 0;
+    }
+
+    /// <summary>If s &gt; floor(n / 2), replaces s in place with n - s so every ECDSA signature is canonical low-s.</summary>
+    private static void NormalizeLowS(Span<byte> sBytes)
+    {
+        ulong l3 = BinaryPrimitives.ReadUInt64BigEndian(sBytes);
+        ulong l2 = BinaryPrimitives.ReadUInt64BigEndian(sBytes[8..]);
+        ulong l1 = BinaryPrimitives.ReadUInt64BigEndian(sBytes[16..]);
+        ulong l0 = BinaryPrimitives.ReadUInt64BigEndian(sBytes[24..]);
+        if (CompareU256(l0, l1, l2, l3, HalfN0, HalfN1, HalfN2, HalfN3) <= 0)
+        {
+            return;
+        }
+
+        // Compute r = n - s (guaranteed s < n).
+        ulong r0 = N0 - l0;
+        ulong borrow = N0 < l0 ? 1UL : 0UL;
+
+        ulong t1 = N1 - l1;
+        ulong b1 = N1 < l1 ? 1UL : 0UL;
+        ulong r1 = t1 - borrow;
+        borrow = b1 + (t1 < borrow ? 1UL : 0UL);
+
+        ulong t2 = N2 - l2;
+        ulong b2 = N2 < l2 ? 1UL : 0UL;
+        ulong r2 = t2 - borrow;
+        borrow = b2 + (t2 < borrow ? 1UL : 0UL);
+
+        ulong r3 = N3 - l3 - borrow;
+
+        BinaryPrimitives.WriteUInt64BigEndian(sBytes, r3);
+        BinaryPrimitives.WriteUInt64BigEndian(sBytes[8..], r2);
+        BinaryPrimitives.WriteUInt64BigEndian(sBytes[16..], r1);
+        BinaryPrimitives.WriteUInt64BigEndian(sBytes[24..], r0);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int CompareU256(ulong a0, ulong a1, ulong a2, ulong a3, ulong b0, ulong b1, ulong b2, ulong b3)
+    {
+        if (a3 != b3) return a3 < b3 ? -1 : 1;
+        if (a2 != b2) return a2 < b2 ? -1 : 1;
+        if (a1 != b1) return a1 < b1 ? -1 : 1;
+        if (a0 != b0) return a0 < b0 ? -1 : 1;
+        return 0;
     }
 
     internal static void DestroyKeyHandle(nint handle) => BCryptDestroyKey(handle);

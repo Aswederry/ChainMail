@@ -140,6 +140,11 @@ public sealed partial class JoinDialogViewModel(MainWindowViewModel owner) : Dia
             string address = Owner.SelectedNetwork?.MyIp ?? "";
             DoneText = Loc.F(Strings.Join_Done, handle.NetworkName, address);
             await Task.Delay(300); // the inviter says how it went with the welcome; give a straggling packet a moment
+            if (_closed)
+            {
+                return;
+            }
+
             string? method = handle.UsedReplyCode switch
             {
                 true => Strings.Join_ViaReply,

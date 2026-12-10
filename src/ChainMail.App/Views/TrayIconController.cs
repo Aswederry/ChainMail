@@ -13,6 +13,7 @@ internal sealed class TrayIconController : IDisposable
     private readonly nint _onIcon;
     private readonly nint _offIcon;
     private readonly nint _largeIcon;
+    private bool _disposed;
 
     public TrayIconController(MainWindowViewModel viewModel, Action showWindow, Action quit)
     {
@@ -46,7 +47,7 @@ internal sealed class TrayIconController : IDisposable
     }
 
     /// <summary>Whether there's a tray icon to hide the window behind.</summary>
-    public bool IsAvailable => _icon.IsAdded;
+    public bool IsAvailable => !_disposed && _icon.IsAdded;
 
     /// <summary>The icon couldn't be added, even after retrying.</summary>
     public event Action? Unavailable
@@ -56,11 +57,22 @@ internal sealed class TrayIconController : IDisposable
     }
 
     /// <summary>A Windows notification from the tray icon; <paramref name="onClick"/> runs if it's clicked.</summary>
-    public void ShowNotification(string title, string text, Action? onClick = null) =>
-        _icon.ShowNotification(title, text, _largeIcon, onClick);
+    public void ShowNotification(string title, string text, Action? onClick = null)
+    {
+        if (!_disposed)
+        {
+            _icon.ShowNotification(title, text, _largeIcon, onClick);
+        }
+    }
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         _viewModel.PropertyChanged -= OnViewModelChanged;
         _icon.Dispose();
         IconFactory.Destroy(_onIcon);
@@ -70,12 +82,17 @@ internal sealed class TrayIconController : IDisposable
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(MainWindowViewModel.IsOn) or nameof(MainWindowViewModel.IsBusy))
+        if (!_disposed && e.PropertyName is nameof(MainWindowViewModel.IsOn) or nameof(MainWindowViewModel.IsBusy))
         {
             Update();
         }
     }
 
-    private void Update() =>
-        _icon.SetIcon(_viewModel.IsOn ? _onIcon : _offIcon, Loc.F(Strings.Tray_Tooltip, _viewModel.PowerStatusText));
+    private void Update()
+    {
+        if (!_disposed)
+        {
+            _icon.SetIcon(_viewModel.IsOn ? _onIcon : _offIcon, Loc.F(Strings.Tray_Tooltip, _viewModel.PowerStatusText));
+        }
+    }
 }

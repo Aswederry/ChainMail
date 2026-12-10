@@ -18,7 +18,7 @@ internal sealed class ChatService(MeshContext ctx)
     private const int Burst = 10;
     private const long RefillMs = 1000;
 
-    private readonly Dictionary<Peer, (double Tokens, long At)> _allowance = new();
+    private readonly Dictionary<(NetworkId, NodeId), (double Tokens, long At)> _allowance = new();
 
     public event Action<ChatMessage>? Received;
 
@@ -86,10 +86,11 @@ internal sealed class ChatService(MeshContext ctx)
             _allowance.Clear();
         }
 
-        (double tokens, long at) = _allowance.TryGetValue(peer, out var state) ? state : (Burst, now);
+        var key = (peer.Network.Id, peer.Id);
+        (double tokens, long at) = _allowance.TryGetValue(key, out var state) ? state : (Burst, now);
         tokens = Math.Min(Burst, tokens + (now - at) / (double)RefillMs);
         bool allowed = tokens >= 1;
-        _allowance[peer] = (allowed ? tokens - 1 : tokens, now);
+        _allowance[key] = (allowed ? tokens - 1 : tokens, now);
         return allowed;
     }
 }

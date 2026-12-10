@@ -73,9 +73,9 @@ internal ref struct SpanWriter
     {
         maxBytes = Math.Clamp(maxBytes, 0, ushort.MaxValue);
         (int byteCount, int charCount) = Fit(value, maxBytes);
-        U16((ushort)byteCount);
-        Span<byte> destination = Take(byteCount);
-        if (byteCount > 0 && Encoding.UTF8.GetBytes(value[..charCount], destination) != byteCount)
+        Span<byte> destination = Take(2 + byteCount);
+        BinaryPrimitives.WriteUInt16LittleEndian(destination, (ushort)byteCount);
+        if (byteCount > 0 && Encoding.UTF8.GetBytes(value[..charCount], destination[2..]) != byteCount)
         {
             throw new InvalidOperationException("Unexpected UTF-8 byte count.");
         }

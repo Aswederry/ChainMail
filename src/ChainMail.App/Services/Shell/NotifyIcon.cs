@@ -45,10 +45,12 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
     private static NotifyIcon? s_current;
     private static uint s_taskbarCreated;
 
-    private readonly nint _window;
+    private nint _window;
     private nint _icon;
     private string _tooltip = "ChainMail";
     private bool _added;
+    private bool _disposed;
+    private bool _menuOpen;
     private int _addRetries;
     private Action? _pendingBalloonClick;
     private TrayMenuItem[] _menu = [];
@@ -110,8 +112,13 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
 
     public void SetIcon(nint icon, string tooltip)
     {
+        if (_disposed || _window == 0)
+        {
+            return;
+        }
+
         _icon = icon;
-        _tooltip = tooltip;
+        _tooltip = tooltip ?? "";
         NotifyIconData data = NewData(NifIcon | NifTip | NifShowTip);
         Shell_NotifyIconW(NimModify, &data);
     }
@@ -122,6 +129,11 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
     /// </summary>
     public void ShowNotification(string title, string text, nint largeIcon, Action? onClick)
     {
+        if (_disposed || _window == 0)
+        {
+            return;
+        }
+
         _pendingBalloonClick = onClick;
         NotifyIconData data = NewData(NifInfo);
         data.InfoFlags = NiifUser | NiifLargeIcon | NiifNoSound | NiifRespectQuietTime;
@@ -133,6 +145,12 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         if (_window != 0)
         {
             KillTimer(_window, RetryTimerId);
@@ -148,6 +166,7 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
         if (_window != 0)
         {
             DestroyWindow(_window);
+            _window = 0;
         }
 
         s_current = null;
@@ -207,9 +226,26 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
         return data;
     }
 
-    private static void Copy(string text, char* destination, int capacity)
+    private static void Copy(string? text, char* destination, int capacity)
     {
+        if (capacity <= 0)
+        {
+            return;
+        }
+
+        if (string.IsNullOrEmpty(text))
+        {
+            destination[0] = '\0';
+            return;
+        }
+
         int length = Math.Min(text.Length, capacity - 1);
+        // Never split a UTF-16 surrogate pair at the truncation boundary.
+        if (length > 0 && length < text.Length && char.IsHighSurrogate(text[length - 1]))
+        {
+            length--;
+        }
+
         text.AsSpan(0, length).CopyTo(new Span<char>(destination, capacity));
         destination[length] = '\0';
     }
@@ -234,11 +270,22 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
 
     private void ShowMenu(int x, int y)
     {
-        IReadOnlyList<TrayMenuItem> items = MenuProvider?.Invoke() ?? [];
-        _menu = [.. items];
+        if (_disposed || _menuOpen || _window == 0)
+        {
+            return;
+        }
+
         nint menu = CreatePopupMenu();
+        if (menu == 0)
+        {
+            return;
+        }
+
+        _menuOpen = true;
         try
         {
+            IReadOnlyList<TrayMenuItem> items = MenuProvider?.Invoke() ?? [];
+            _menu = [.. items];
             for (int i = 0; i < _menu.Length; i++)
             {
                 TrayMenuItem item = _menu[i];
@@ -259,13 +306,14 @@ internal sealed unsafe partial class NotifyIcon : IDisposable
             SetForegroundWindow(_window);
             int chosen = TrackPopupMenuEx(menu, TpmRightButton | TpmReturnCmd | TpmNoNotify, x, y, _window, null);
             PostMessageW(_window, WmNull, 0, 0);
-            if (chosen > 0 && chosen <= _menu.Length && _menu[chosen - 1] is { Enabled: true, OnClick: { } action })
+            if (!_disposed && chosen > 0 && chosen <= _menu.Length && _menu[chosen - 1] is { Enabled: true, OnClick: { } action })
             {
                 action();
             }
         }
         finally
         {
+            _menuOpen = false;
             DestroyMenu(menu);
         }
     }

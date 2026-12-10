@@ -72,6 +72,7 @@ internal sealed class UpdateService : IDisposable
         }
 
         response.EnsureSuccessStatusCode();
+        EnsureHttps(response);
         byte[] body = await ReadLimitedAsync(response, 1024 * 1024, token).ConfigureAwait(false);
 
         var assets = new Dictionary<string, (Uri Url, long Size)>(StringComparer.OrdinalIgnoreCase);
@@ -82,7 +83,7 @@ internal sealed class UpdateService : IDisposable
                 string? name = asset.GetProperty("name").GetString();
                 string? url = asset.GetProperty("browser_download_url").GetString();
                 if (name is not null && asset.GetProperty("size").TryGetInt64(out long size) &&
-                    Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && uri.Scheme == Uri.UriSchemeHttps)
+                    Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && IsAllowedAssetUri(uri))
                 {
                     assets[name] = (uri, size);
                 }
@@ -124,10 +125,11 @@ internal sealed class UpdateService : IDisposable
         CancellationToken token = timeout.Token;
 
         string target = TargetExe;
+        string targetDir = Path.GetDirectoryName(target) ?? throw new UpdateException("Invalid target path.");
+        Win32Security.EnsureNoReparsePoints(targetDir, rejectUnc: true);
         string download = target + ".download";
         if (target == AppInstall.ExePath)
         {
-            Win32Security.EnsureNoReparsePoints(AppInstall.Directory, rejectUnc: true);
             Directory.CreateDirectory(AppInstall.Directory);
         }
 
@@ -190,15 +192,29 @@ internal sealed class UpdateService : IDisposable
     public static void SwapAndStart(AvailableUpdate update, string download, bool startHidden)
     {
         string target = TargetExe;
+        string targetDir = Path.GetDirectoryName(target) ?? throw new UpdateException("Invalid target path.");
+        Win32Security.EnsureNoReparsePoints(targetDir, rejectUnc: true);
         string old = target + ".old";
+        string oldHashFile = target + ".old.sha256";
         bool hadTarget = File.Exists(target);
 
         try
         {
             TryDelete(old);
+            TryDelete(oldHashFile);
+            string? oldHash = null;
             if (hadTarget)
             {
+                using (var existingStream = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    oldHash = ReleaseManifest.HashFile(existingStream);
+                }
+
                 File.Move(target, old); // Windows lets a running exe be renamed, just not overwritten.
+                if (oldHash is not null)
+                {
+                    File.WriteAllText(oldHashFile, oldHash);
+                }
             }
 
             try
@@ -261,18 +277,44 @@ internal sealed class UpdateService : IDisposable
         }
 
         string old = exePath + ".old";
-        if (!File.Exists(old))
+        string oldHashFile = exePath + ".old.sha256";
+        if (!File.Exists(old) || !File.Exists(oldHashFile))
         {
             return false;
         }
 
         try
         {
+            string expectedHash = File.ReadAllText(oldHashFile).Trim().ToUpperInvariant();
+            if (expectedHash.Length != 64)
+            {
+                return false;
+            }
+
+            // Verify .old matches the exact SHA-256 recorded during SwapAndStart before swapping or launching it.
+            using (var oldLocked = new FileStream(old, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (!string.Equals(ReleaseManifest.HashFile(oldLocked), expectedHash, StringComparison.Ordinal))
+                {
+                    Log.Error("Refusing rollback: previous binary failed SHA-256 verification.");
+                    return false;
+                }
+            }
+
             string failed = exePath + ".failed";
             TryDelete(failed);
             File.Move(exePath, failed); // the running (broken) exe can be renamed
             File.Move(old, exePath);
-            Start(exePath, args.Contains(StartupTask.TrayArgument));
+            using (var verifiedTarget = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (!string.Equals(ReleaseManifest.HashFile(verifiedTarget), expectedHash, StringComparison.Ordinal))
+                {
+                    throw new UpdateException("Rollback binary changed after move.");
+                }
+
+                Start(exePath, args.Contains(StartupTask.TrayArgument));
+            }
+
             Log.Warn(Strings.Update_RolledBack);
             return true;
         }
@@ -318,6 +360,7 @@ internal sealed class UpdateService : IDisposable
             if (exePath is not null)
             {
                 TryDelete(exePath + ".old");
+                TryDelete(exePath + ".old.sha256");
                 TryDelete(exePath + ".download");
                 TryDelete(exePath + ".failed");
             }
@@ -396,10 +439,24 @@ internal sealed class UpdateService : IDisposable
 
     private static void EnsureHttps(HttpResponseMessage response)
     {
-        if (response.RequestMessage?.RequestUri?.Scheme != Uri.UriSchemeHttps)
+        Uri? uri = response.RequestMessage?.RequestUri;
+        if (uri is null || uri.Scheme != Uri.UriSchemeHttps || !IsAllowedAssetUri(uri))
         {
             throw new UpdateException(Strings.Update_NotHttps);
         }
+    }
+
+    private static bool IsAllowedAssetUri(Uri uri)
+    {
+        if (uri.Scheme != Uri.UriSchemeHttps)
+        {
+            return false;
+        }
+
+        string host = uri.Host;
+        return host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
+               host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase) ||
+               host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void TryDelete(string path)

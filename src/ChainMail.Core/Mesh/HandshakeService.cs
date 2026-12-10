@@ -297,10 +297,17 @@ internal sealed class HandshakeService(MeshContext ctx) : IDisposable
 
                 // Hold responder session in Pending until the initiator sends its first authenticated
                 // transport packet (key confirmation), preventing unconfirmed Inits from disrupting active state.
-                var session = new Session(index, response.InitiatorIndex, peer, isInitiator: false, keys, now, pendingConfirmation: true);
+                var session = new Session(
+                    index,
+                    response.InitiatorIndex,
+                    peer,
+                    isInitiator: false,
+                    keys,
+                    now,
+                    pendingConfirmation: true,
+                    usesOldKey: tagKey.Kind == TagKeyKind.OldNetworkKey);
                 ctx.Sessions.Add(session);
                 peer.InstallPending(session, ctx.Sessions, now);
-                peer.SessionOnOldKey = tagKey.Kind == TagKeyKind.OldNetworkKey;
 
                 if (origin.IsDirect)
                 {
@@ -332,6 +339,8 @@ internal sealed class HandshakeService(MeshContext ctx) : IDisposable
             {
                 return;
             }
+
+            peer.SessionOnOldKey = session.UsesOldKey;
 
             if (origin.IsDirect)
             {

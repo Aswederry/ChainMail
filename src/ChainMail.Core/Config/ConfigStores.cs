@@ -198,7 +198,16 @@ public sealed class FileConfigStore(string path) : IConfigStore
                 Policies = new List<string>(network.Policies),
                 OldKeys = network.OldKeys.Select(Protect).ToList(),
                 OldKeyMembers = new List<string>(network.OldKeyMembers),
-                Shares = new List<ShareConfig>(network.Shares),
+                Shares = network.Shares.Select(static s => new ShareConfig
+                {
+                    Id = s.Id,
+                    Name = s.Name,
+                    Device = s.Device,
+                    DevicePort = s.DevicePort,
+                    Port = s.Port,
+                    Tcp = s.Tcp,
+                    Udp = s.Udp,
+                }).ToList(),
                 Members = new List<MemberConfig>(network.Members.Count),
             };
 

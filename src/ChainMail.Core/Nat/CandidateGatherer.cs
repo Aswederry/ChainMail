@@ -65,8 +65,7 @@ internal sealed class CandidateGatherer : IDisposable
         }
 
         ushort port = _transport.LocalEndpoint.Port;
-        List<uint> addresses = LocalAddresses.GetLanAddresses(_excludeLan, Tunnel.WintunNames.AdapterName);
-        List<LocalNetwork> networks = LocalAddresses.GetLanNetworks(_excludeLan, Tunnel.WintunNames.AdapterName);
+        (List<uint> addresses, List<LocalNetwork> networks) = LocalAddresses.GetLanAddressesAndNetworks(_excludeLan, Tunnel.WintunNames.AdapterName);
         int count = Math.Min(addresses.Count, MaxLanCandidates);
         Span<IPv4Endpoint> next = stackalloc IPv4Endpoint[count];
         for (int i = 0; i < count; i++)

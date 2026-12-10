@@ -2,6 +2,7 @@ using ChainMail.App.Resources;
 using System.Collections.ObjectModel;
 using ChainMail.Core.Mesh;
 using ChainMail.Core.Model;
+using ChainMail.Core.Nat;
 using ChainMail.Core.Net;
 using ChainMail.Core.Protocol;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -141,6 +142,10 @@ public sealed partial class NetworkViewModel(
     private static uint SubnetBaseOf(string subnet) =>
         IPv4.TryParse(subnet.AsSpan(0, Math.Max(0, subnet.IndexOf('/'))), out uint address) ? address : 0;
 
+    private bool _lastCanShare;
+    private LocalNetwork? _lastOverlap;
+    private string? _lastOverlapSubnet;
+
     public void Update(NetworkSnapshot snapshot)
     {
         Name = snapshot.Name;
@@ -148,7 +153,13 @@ public sealed partial class NetworkViewModel(
         Subnet = snapshot.Subnet;
         IsJoining = snapshot.IsJoining;
         UpdateDevices(snapshot.Devices);
-        OnPropertyChanged(nameof(CanShare));
+        bool canShare = CanShare;
+        if (_lastCanShare != canShare)
+        {
+            _lastCanShare = canShare;
+            OnPropertyChanged(nameof(CanShare));
+        }
+
         IsAdmin = snapshot.IsAdmin;
         MyDnsName = snapshot.MyDnsName;
         CanInvite = snapshot.CanInvite;
@@ -163,11 +174,17 @@ public sealed partial class NetworkViewModel(
             _invitesAdminsOnly = snapshot.InvitesAdminsOnly;
             OnPropertyChanged(nameof(InvitesAdminsOnly));
         }
-        OverlapWarning = snapshot.Overlap is not { } local
-            ? null
-            : local.IsInside(SubnetBaseOf(snapshot.Subnet), 16)
-                ? Loc.F(Strings.Network_LocalInside, local, local.Adapter)
-                : Loc.F(Strings.Network_InsideLocal, local, local.Adapter, snapshot.Subnet);
+
+        if (_lastOverlap != snapshot.Overlap || _lastOverlapSubnet != snapshot.Subnet)
+        {
+            _lastOverlap = snapshot.Overlap;
+            _lastOverlapSubnet = snapshot.Subnet;
+            OverlapWarning = snapshot.Overlap is not { } local
+                ? null
+                : local.IsInside(SubnetBaseOf(snapshot.Subnet), 16)
+                    ? Loc.F(Strings.Network_LocalInside, local, local.Adapter)
+                    : Loc.F(Strings.Network_InsideLocal, local, local.Adapter, snapshot.Subnet);
+        }
         if (_isOn != snapshot.IsOn)
         {
             _isOn = snapshot.IsOn;

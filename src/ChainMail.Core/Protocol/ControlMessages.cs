@@ -106,7 +106,7 @@ internal static class ControlMessages
         appVersion = CleanVersionText(r.Text(255));
         byte flags = r.Ok && r.Remaining > 0 ? r.U8() : (byte)0;
         hasOurs = (flags & HelloFlagHaveYours) != 0;
-        return r.Ok && version > 0;
+        return r.Ok && version > 0 && minCompatible > 0 && minCompatible <= version;
     }
 
     /// <summary>Keeps only characters a version can contain ("0.2.0", "1.0.0-beta+3"), so a peer can't put text in the UI.</summary>
@@ -179,6 +179,11 @@ internal static class ControlMessages
     /// <summary>The current network key, sent only inside an encrypted session to a member in good standing.</summary>
     public static int WriteKeyUpdate(Span<byte> destination, ulong tag, ReadOnlySpan<byte> psk)
     {
+        if (psk.Length != PskSize)
+        {
+            throw new ArgumentException($"Network PSK must be {PskSize} bytes.", nameof(psk));
+        }
+
         var w = new SpanWriter(destination);
         w.U8((byte)MessageKind.KeyUpdate);
         w.U64(tag);
@@ -231,20 +236,40 @@ internal static class ControlMessages
     {
         var r = new SpanReader(body);
         int count = r.U8();
-        shares = new List<Sharing.SharedDeviceInfo>(Math.Min(count, Sharing.SharedDevice.MaxPerNetwork));
-        if (count > Sharing.SharedDevice.MaxPerNetwork)
+        // Minimum wire size per share: 2 (port) + 1 (protocols) + 1 (name length) + 1 (at least 1 name byte) = 5 bytes.
+        if (!r.Ok || count > Sharing.SharedDevice.MaxPerNetwork || count * 5 > r.Remaining)
         {
+            shares = [];
             return false;
         }
 
+        if (count == 0)
+        {
+            shares = [];
+            return r.Remaining == 0;
+        }
+
+        shares = new List<Sharing.SharedDeviceInfo>(count);
         for (int i = 0; i < count && r.Ok; i++)
         {
             ushort port = r.U16();
             var protocols = (Sharing.ShareProtocols)r.U8();
             string name = r.Text(Sharing.SharedDevice.MaxNameBytes);
-            if (port == 0 || protocols is Sharing.ShareProtocols.None || (protocols & ~Sharing.ShareProtocols.Both) != 0 || name.Length == 0)
+            if (port == 0 ||
+                protocols is Sharing.ShareProtocols.None ||
+                (protocols & ~Sharing.ShareProtocols.Both) != 0 ||
+                string.IsNullOrWhiteSpace(name))
             {
                 return false;
+            }
+
+            // Reject duplicate port/protocol entries.
+            for (int j = 0; j < shares.Count; j++)
+            {
+                if (shares[j].Port == port && (shares[j].Protocols & protocols) != 0)
+                {
+                    return false;
+                }
             }
 
             shares.Add(new Sharing.SharedDeviceInfo(name, port, protocols));

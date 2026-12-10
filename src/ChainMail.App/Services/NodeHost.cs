@@ -49,6 +49,7 @@ internal sealed class NodeHost : IDisposable
         var store = new FileConfigStore(AppPaths.ConfigFile);
         AppConfig config = store.Load();
         config.IdentityPrivateKey = null;
+        ClearNetworkSecrets(config);
         return new NodeHost(store, config);
     }
 
@@ -150,19 +151,36 @@ internal sealed class NodeHost : IDisposable
     {
         if (_node is { } node)
         {
-            return node.GetSettings();
+            try
+            {
+                return node.GetSettings();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Turned off between reading _node and invoking GetSettings().
+            }
         }
 
         lock (_gate)
         {
             AppConfig config = _store.Load();
             config.IdentityPrivateKey = null;
+            ClearNetworkSecrets(config);
             return new NodeSettings(
                 MeshNode.SanitizeName(config.DisplayName),
                 config.UdpPort,
                 config.StunServers.ToArray(),
                 config.PreferAdapterForBroadcast,
                 config.MarkAdapterPrivate);
+        }
+    }
+
+    private static void ClearNetworkSecrets(AppConfig config)
+    {
+        foreach (NetworkConfig network in config.Networks)
+        {
+            network.Psk = "";
+            network.OldKeys.Clear();
         }
     }
 

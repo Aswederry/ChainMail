@@ -50,7 +50,7 @@ public partial class App : Application
                 return;
             }
 
-            AppPreferences preferences = AppPreferences.Load();
+            AppPreferences preferences = AppPreferences.LoadCached();
             _updates = new UpdatesViewModel(
                 preferences,
                 exitForRestart: () => desktop.Shutdown(),
@@ -133,6 +133,7 @@ public partial class App : Application
             desktop.Exit += (_, _) =>
             {
                 InstanceActivation.Stop();
+                NotificationChime.Stop();
                 _pingRule?.Dispose();
                 _sharingRule?.Dispose();
                 _presence?.Dispose();

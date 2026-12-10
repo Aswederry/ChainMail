@@ -35,7 +35,7 @@ public static class LocalAddresses
     {
         var preferred = new List<uint>();
         var others = new List<uint>();
-        Walk(exclude, ownAdapterName, includeVirtualAdapters, (address, _, _, hasGateway) =>
+        Walk(exclude, ownAdapterName, includeVirtualAdapters, (address, _, _, hasGateway, _) =>
         {
             List<uint> target = hasGateway ? preferred : others;
             if (!target.Contains(address))
@@ -61,10 +61,52 @@ public static class LocalAddresses
     /// ChainMail's own adapter and anything <paramref name="exclude"/> rejects. Used to keep ChainMail's
     /// address ranges clear of them.
     /// </summary>
+    /// <summary>
+    /// Walks the OS network interfaces once and returns both LAN candidate addresses (excluding virtual/tunnel
+    /// adapters) and all active local IPv4 networks (including other VPN/tunnel/virtual adapters) for range overlap checks.
+    /// </summary>
+    public static (List<uint> Addresses, List<LocalNetwork> Networks) GetLanAddressesAndNetworks(Func<uint, bool> exclude, string ownAdapterName)
+    {
+        var preferred = new List<uint>();
+        var others = new List<uint>();
+        var networks = new List<LocalNetwork>();
+        Walk(exclude, ownAdapterName, includeVirtualAdapters: true, (address, prefix, adapter, hasGateway, isVirtual) =>
+        {
+            if (prefix is >= 8 and <= 32)
+            {
+                var network = new LocalNetwork(address, prefix, adapter);
+                if (!networks.Contains(network))
+                {
+                    networks.Add(network);
+                }
+            }
+
+            if (!isVirtual)
+            {
+                List<uint> bucket = hasGateway ? preferred : others;
+                if (!bucket.Contains(address))
+                {
+                    bucket.Add(address);
+                }
+            }
+        });
+
+        for (int i = 0; i < others.Count; i++)
+        {
+            uint address = others[i];
+            if (!preferred.Contains(address))
+            {
+                preferred.Add(address);
+            }
+        }
+
+        return (preferred, networks);
+    }
+
     public static List<LocalNetwork> GetLanNetworks(Func<uint, bool> exclude, string ownAdapterName)
     {
         var networks = new List<LocalNetwork>();
-        Walk(exclude, ownAdapterName, includeVirtualAdapters: true, (address, prefix, adapter, _) =>
+        Walk(exclude, ownAdapterName, includeVirtualAdapters: true, (address, prefix, adapter, _, _) =>
         {
             if (prefix is >= 8 and <= 32) // shorter ones would be misconfigured
             {
@@ -78,7 +120,7 @@ public static class LocalAddresses
         return networks;
     }
 
-    private static void Walk(Func<uint, bool> exclude, string ownAdapterName, bool includeVirtualAdapters, Action<uint, int, string, bool> found)
+    private static void Walk(Func<uint, bool> exclude, string ownAdapterName, bool includeVirtualAdapters, Action<uint, int, string, bool, bool> found)
     {
         NetworkInterface[] interfaces;
         try
@@ -93,14 +135,16 @@ public static class LocalAddresses
         foreach (NetworkInterface nic in interfaces)
         {
             if (nic.OperationalStatus != OperationalStatus.Up ||
-                nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel ||
-                string.Equals(nic.Name, ownAdapterName, StringComparison.OrdinalIgnoreCase) ||
-                nic.Description.Contains("Wintun", StringComparison.OrdinalIgnoreCase))
+                nic.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
+                string.Equals(nic.Name, ownAdapterName, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            if (!includeVirtualAdapters && IsVirtualAdapter(nic))
+            bool isVirtual = nic.NetworkInterfaceType == NetworkInterfaceType.Tunnel ||
+                             nic.Description.Contains("Wintun", StringComparison.OrdinalIgnoreCase) ||
+                             IsVirtualAdapter(nic);
+            if (!includeVirtualAdapters && isVirtual)
             {
                 continue;
             }
@@ -174,7 +218,7 @@ public static class LocalAddresses
                     prefix = 0;
                 }
 
-                found(address, prefix, nic.Name, hasGateway);
+                found(address, prefix, nic.Name, hasGateway, isVirtual);
             }
         }
     }

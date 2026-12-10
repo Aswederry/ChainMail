@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using ChainMail.Core.Resources;
 using ChainMail.Core.Buffers;
 using ChainMail.Core.Diagnostics;
@@ -12,19 +13,33 @@ namespace ChainMail.Core.Mesh;
 /// asks for the versions it missed. When two admins change the policy at the same moment, both pick
 /// the same winner, and the loser makes its change again on top of it.
 /// </summary>
-internal sealed class PolicyService(MeshContext ctx)
+internal sealed class PolicyService(MeshContext ctx) : IDisposable
 {
     private const long RequestCooldownMs = 5_000;
+    private const int MaxStashedKeys = 8;
+    private const int MaxStashedKeysPerPeer = 2;
 
     private readonly Dictionary<NetworkId, PendingChange> _pending = new();
     private readonly Dictionary<NodeId, long> _lastRequestAt = new();
     private readonly List<(string Network, string By)> _removals = [];
-    private readonly Dictionary<ulong, byte[]> _stashedKeys = new();
+    private readonly Dictionary<ulong, StashedKey> _stashedKeys = new();
     private readonly Dictionary<NetworkId, long> _lastKeyRequestAt = new();
-    private readonly Dictionary<Peer, long> _answeredRequestAt = new();
+    private readonly Dictionary<(NetworkId, NodeId), long> _answeredRequestAt = new();
+
+    private readonly record struct StashedKey(byte[] Key, NodeId From, long Sequence);
+    private long _stashSequence;
 
     /// <summary>Our own latest change, made again if a competing change with the same number wins.</summary>
-    private sealed record PendingChange(ulong Version, byte[] Signature, Func<NetworkPolicy, NetworkPolicy> Change, byte[]? NewKey);
+    private sealed record PendingChange(ulong Version, byte[] Signature, Func<NetworkPolicy, NetworkPolicy> Change, byte[]? NewKey)
+    {
+        public void ZeroKey()
+        {
+            if (NewKey is not null)
+            {
+                CryptographicOperations.ZeroMemory(NewKey);
+            }
+        }
+    }
 
     /// <summary>Networks this computer was removed from since the last call: (network name, removed by).</summary>
     public List<(string Network, string By)> TakeRemovals()
@@ -59,6 +74,11 @@ internal sealed class PolicyService(MeshContext ctx)
         if (!NetworkPolicy.MayFollow(current, next))
         {
             throw new InvalidOperationException(CoreStrings.Policy_NotAllowed);
+        }
+
+        if (_pending.TryGetValue(network.Id, out PendingChange? previousPending))
+        {
+            previousPending.ZeroKey();
         }
 
         _pending[network.Id] = new PendingChange(next.Version, next.Signature, change, newKey?.ToArray());
@@ -144,8 +164,14 @@ internal sealed class PolicyService(MeshContext ctx)
         if (next.Version == current.Version)
         {
             // Two changes with the same number: the lower hash wins everywhere.
+            // For pre-0.4 ownerless v1 policies there is no v0 in history; accept a competing v1 from any member.
             NetworkPolicy? previous = network.PolicyAt(current.Version - 1);
-            if (previous is not null && NetworkPolicy.MayFollow(previous, next) &&
+            bool validTie = previous is not null
+                ? NetworkPolicy.MayFollow(previous, next)
+                : current.Version == 1 && !current.HasOwner && !next.HasOwner &&
+                  NetworkPolicy.IsWellFormed(next) &&
+                  (next.Signer == ctx.Me || (network.Peers.ContainsKey(next.Signer) && !network.IsRemoved(next.Signer)));
+            if (validTie &&
                 next.Hash(network.Id).AsSpan().SequenceCompareTo(current.Hash(network.Id)) < 0)
             {
                 Adopt(network, next, from);
@@ -175,7 +201,8 @@ internal sealed class PolicyService(MeshContext ctx)
 
         // Answering sends a lot for a little: at most once per member per cooldown.
         long now = MeshContext.Now;
-        if (_answeredRequestAt.TryGetValue(from, out long last) && now - last < RequestCooldownMs)
+        var peerKey = (from.Network.Id, from.Id);
+        if (_answeredRequestAt.TryGetValue(peerKey, out long last) && now - last < RequestCooldownMs)
         {
             return;
         }
@@ -185,7 +212,7 @@ internal sealed class PolicyService(MeshContext ctx)
             _answeredRequestAt.Clear();
         }
 
-        _answeredRequestAt[from] = now;
+        _answeredRequestAt[peerKey] = now;
 
         foreach (NetworkPolicy policy in from.Network.PolicyHistory)
         {
@@ -228,7 +255,11 @@ internal sealed class PolicyService(MeshContext ctx)
             string by = NameOf(network, next.Signer);
             ctx.Log.Warn(Loc.F(CoreStrings.Policy_YouWereRemoved, network.Name, by));
             _removals.Add((network.Name, by));
-            _pending.Remove(network.Id);
+            if (_pending.Remove(network.Id, out PendingChange? dropped))
+            {
+                dropped.ZeroKey();
+            }
+
             ctx.DropNetwork(network);
             return;
         }
@@ -294,12 +325,54 @@ internal sealed class PolicyService(MeshContext ctx)
         if (network.Policy?.KeyTag != tag)
         {
             // The policy naming this key hasn't arrived yet.
-            if (_stashedKeys.Count >= 8)
+            // Cap per-peer entries and evict only the single oldest entry so a flood can't wipe legitimate keys.
+            if (_stashedKeys.TryGetValue(tag, out StashedKey existing))
             {
-                ForgetStashedKeys();
+                CryptographicOperations.ZeroMemory(existing.Key);
+            }
+            else
+            {
+                int fromPeerCount = 0;
+                ulong oldestFromPeer = 0;
+                long oldestFromPeerSeq = long.MaxValue;
+                foreach (KeyValuePair<ulong, StashedKey> kv in _stashedKeys)
+                {
+                    if (kv.Value.From == from.Id)
+                    {
+                        fromPeerCount++;
+                        if (kv.Value.Sequence < oldestFromPeerSeq)
+                        {
+                            oldestFromPeerSeq = kv.Value.Sequence;
+                            oldestFromPeer = kv.Key;
+                        }
+                    }
+                }
+
+                if (fromPeerCount >= MaxStashedKeysPerPeer && _stashedKeys.Remove(oldestFromPeer, out StashedKey evictedPeerKey))
+                {
+                    CryptographicOperations.ZeroMemory(evictedPeerKey.Key);
+                }
+                else if (_stashedKeys.Count >= MaxStashedKeys)
+                {
+                    ulong oldestTag = 0;
+                    long oldestSeq = long.MaxValue;
+                    foreach (KeyValuePair<ulong, StashedKey> kv in _stashedKeys)
+                    {
+                        if (kv.Value.Sequence < oldestSeq)
+                        {
+                            oldestSeq = kv.Value.Sequence;
+                            oldestTag = kv.Key;
+                        }
+                    }
+
+                    if (_stashedKeys.Remove(oldestTag, out StashedKey evictedOldest))
+                    {
+                        CryptographicOperations.ZeroMemory(evictedOldest.Key);
+                    }
+                }
             }
 
-            _stashedKeys[tag] = psk.ToArray();
+            _stashedKeys[tag] = new StashedKey(psk.ToArray(), from.Id, ++_stashSequence);
             return;
         }
 
@@ -323,10 +396,10 @@ internal sealed class PolicyService(MeshContext ctx)
             return true;
         }
 
-        if (_stashedKeys.Remove(policy.KeyTag, out byte[]? stashed))
+        if (_stashedKeys.Remove(policy.KeyTag, out StashedKey stashed))
         {
-            network.ChangeKey(stashed, MembersOf(network));
-            System.Security.Cryptography.CryptographicOperations.ZeroMemory(stashed);
+            network.ChangeKey(stashed.Key, MembersOf(network));
+            CryptographicOperations.ZeroMemory(stashed.Key);
             return true;
         }
 
@@ -376,11 +449,22 @@ internal sealed class PolicyService(MeshContext ctx)
     private static IEnumerable<NodeId> MembersOf(MeshNetwork network) =>
         network.Peers.Keys.Where(id => !network.IsRemoved(id)).ToList();
 
+    public void Dispose()
+    {
+        ForgetStashedKeys();
+        foreach (PendingChange pending in _pending.Values)
+        {
+            pending.ZeroKey();
+        }
+
+        _pending.Clear();
+    }
+
     private void ForgetStashedKeys()
     {
-        foreach (byte[] key in _stashedKeys.Values)
+        foreach (StashedKey entry in _stashedKeys.Values)
         {
-            System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
+            CryptographicOperations.ZeroMemory(entry.Key);
         }
 
         _stashedKeys.Clear();
@@ -407,6 +491,10 @@ internal sealed class PolicyService(MeshContext ctx)
         catch (InvalidOperationException ex)
         {
             ctx.Log.Warn(ex.Message); // no longer allowed after the other change
+        }
+        finally
+        {
+            pending.ZeroKey();
         }
     }
 

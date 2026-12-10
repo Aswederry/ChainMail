@@ -50,6 +50,20 @@ internal static unsafe partial class NotificationChime
         }
     }
 
+    /// <summary>Stops any playing chime and frees its native WAV buffer on app exit.</summary>
+    public static void Stop()
+    {
+        lock (Gate)
+        {
+            if (s_playing is not null)
+            {
+                PlaySoundW(null, 0, 0);
+                NativeMemory.Free(s_playing);
+                s_playing = null;
+            }
+        }
+    }
+
     private static void Synthesize(Span<short> output, double first, double second, double volume)
     {
         // Loudness follows the square of the slider, which sounds even across its range.

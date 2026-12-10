@@ -464,6 +464,7 @@ public sealed class MeshNode : IDisposable
             if (_ctx.PausedNetworks.Remove(id, out MeshNetwork? paused))
             {
                 // Nobody is connected to tell, so the other members keep listing this computer as offline.
+                _ctx.Shares.StopForNetwork(id);
                 paused.ZeroPsk();
                 _ctx.MarkDirty();
                 _ctx.Log.Info(Loc.F(CoreStrings.Node_Left, paused.Name));
@@ -481,6 +482,7 @@ public sealed class MeshNode : IDisposable
                 _ctx.Gossip.UpdateSelf(network, r => r with { Flags = MemberFlags.Left });
             }
 
+            _ctx.Shares.StopForNetwork(id);
             _ctx.DropNetwork(network);
             _ctx.Log.Info(Loc.F(CoreStrings.Node_Left, network.Name));
         }
@@ -527,6 +529,7 @@ public sealed class MeshNode : IDisposable
                     _ctx.Connections.Disconnect(peer, now);
                 }
 
+                _ctx.Shares.StopForNetwork(id);
                 _ctx.Invites.RemoveFor(network);
                 _ctx.RemoveAdapterAddress(network);
                 _ctx.Networks.Remove(id);
@@ -841,6 +844,7 @@ public sealed class MeshNode : IDisposable
         lock (_ctx.Sync)
         {
             _ctx.Shares.Dispose();
+            _ctx.Policies.Dispose();
             _ctx.Handshakes.Dispose();
             _ctx.Sessions.DisposeAll();
             _ctx.Invites.Dispose();

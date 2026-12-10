@@ -77,7 +77,7 @@ public sealed partial class ChatViewModel(Action<string> send) : ObservableObjec
     [RelayCommand(CanExecute = nameof(CanSend))]
     private void Send()
     {
-        string text = Draft.Trim();
+        string text = (Draft ?? "").Trim();
         if (text.Length == 0)
         {
             return;

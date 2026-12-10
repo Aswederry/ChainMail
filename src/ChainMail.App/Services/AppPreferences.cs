@@ -8,6 +8,9 @@ namespace ChainMail.App.Services;
 /// <summary>Window and power preferences of the desktop app (the mesh keeps its own settings in config.json).</summary>
 internal sealed class AppPreferences
 {
+    private static readonly Lock Gate = new();
+    private static AppPreferences? s_cached;
+
     /// <summary>Whether ChainMail was on when it last ran; it comes back the same way.</summary>
     public bool Enabled { get; set; } = true;
 
@@ -37,17 +40,37 @@ internal sealed class AppPreferences
 
     private static string FilePath => Path.Combine(AppPaths.Root, "app.json");
 
+    /// <summary>Returns the cached preferences instance, loading from disk once.</summary>
+    public static AppPreferences LoadCached()
+    {
+        lock (Gate)
+        {
+            return s_cached ??= LoadCore();
+        }
+    }
+
     public static AppPreferences Load()
+    {
+        lock (Gate)
+        {
+            s_cached = LoadCore();
+            return s_cached;
+        }
+    }
+
+    private static AppPreferences LoadCore()
     {
         try
         {
+            Win32Security.EnsureNoReparsePoints(AppPaths.Root, rejectUnc: true);
             if (File.Exists(FilePath))
             {
+                Win32Security.EnsureNoReparsePoints(FilePath, rejectUnc: true);
                 using FileStream stream = File.OpenRead(FilePath);
                 return JsonSerializer.Deserialize(stream, PreferencesJsonContext.Default.AppPreferences) ?? new AppPreferences();
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
             Log.Warn(Loc.F(Strings.Prefs_ReadFailed, ex.Message));
         }
@@ -57,15 +80,35 @@ internal sealed class AppPreferences
 
     public void Save()
     {
-        try
+        lock (Gate)
         {
-            string temp = FilePath + ".tmp";
-            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(this, PreferencesJsonContext.Default.AppPreferences));
-            File.Move(temp, FilePath, overwrite: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Log.Warn(Loc.F(Strings.Prefs_SaveFailed, ex.Message));
+            string temp = $"{FilePath}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                Win32Security.EnsureNoReparsePoints(AppPaths.Root, rejectUnc: true);
+                byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(this, PreferencesJsonContext.Default.AppPreferences);
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                {
+                    stream.Write(bytes);
+                    stream.Flush(flushToDisk: true);
+                }
+
+                if (File.Exists(FilePath))
+                {
+                    Win32Security.EnsureNoReparsePoints(FilePath, rejectUnc: true);
+                }
+
+                File.Move(temp, FilePath, overwrite: true);
+                s_cached = this;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                Log.Warn(Loc.F(Strings.Prefs_SaveFailed, ex.Message));
+            }
+            finally
+            {
+                try { File.Delete(temp); } catch { }
+            }
         }
     }
 }

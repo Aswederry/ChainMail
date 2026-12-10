@@ -44,6 +44,7 @@ internal static partial class Uninstaller
         if (programFilesReady)
         {
             Try(problems, Strings.Uninstall_PartAppsEntry, AppInstall.Unregister);
+            Try(problems, "ChainMail.exe", ScheduleSelfDeleteOnReboot);
         }
 
         if (problems.Count > 0)
@@ -55,10 +56,10 @@ internal static partial class Uninstaller
             NativeDialogs.ShowInfo(Strings.Uninstall_Title, Strings.Uninstall_Done);
         }
 
-        // After the dialog, which can stay open for any length of time.
-        if (programFilesReady)
+        // Launch the background cleanup right before exit so the exe is unlocked quickly.
+        if (programFilesReady && File.Exists(AppInstall.ExePath))
         {
-            Try(problems, "ChainMail.exe", DeleteSelfAfterExit);
+            Try(problems, "ChainMail.exe", SpawnSelfDeleteHelper);
         }
 
         return problems.Count > 0 ? 3 : 0;
@@ -79,36 +80,54 @@ internal static partial class Uninstaller
                 File.Delete(file);
             }
         }
+
+        // If uninstalled from another folder (e.g. Downloads), Program Files\ChainMail is now empty: remove it immediately.
+        if (!Directory.EnumerateFileSystemEntries(AppInstall.Directory).Any())
+        {
+            Directory.Delete(AppInstall.Directory);
+        }
     }
 
-    /// <summary>
-    /// The running exe can't delete itself, so a hidden cmd.exe keeps trying for about 30 seconds
-    /// after we exit, then removes the folder. In case that fails, Windows also deletes both at the
-    /// next restart.
-    /// </summary>
-    private static void DeleteSelfAfterExit()
+    private static void ScheduleSelfDeleteOnReboot()
     {
         string exe = AppInstall.ExePath;
         string folder = AppInstall.Directory;
-        if (!File.Exists(exe))
+        if (!File.Exists(exe) && !Directory.Exists(folder))
         {
             return;
         }
 
-        MoveFileExW(exe, null, MoveFileDelayUntilReboot);
-        MoveFileExW(folder, null, MoveFileDelayUntilReboot);
+        if (File.Exists(exe))
+        {
+            MoveFileExW(exe, null, MoveFileDelayUntilReboot);
+        }
 
+        if (Directory.Exists(folder))
+        {
+            MoveFileExW(folder, null, MoveFileDelayUntilReboot);
+        }
+    }
+
+    /// <summary>
+    /// The running exe can't delete itself, so a hidden cmd.exe keeps trying for about 30 seconds
+    /// after we exit, then removes the folder. Paths are passed via environment variables so
+    /// metacharacters in paths can never be interpreted by cmd.exe.
+    /// </summary>
+    private static void SpawnSelfDeleteHelper()
+    {
+        string exe = AppInstall.ExePath;
+        string folder = AppInstall.Directory;
         string ping = Path.Combine(Environment.SystemDirectory, "PING.EXE");
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             WorkingDirectory = Environment.SystemDirectory,
-
-            // Not ArgumentList: its \" escaping means nothing to cmd. /s strips just the outer quotes.
-            // /d skips AutoRun. Ping is a 1 s wait that, unlike timeout.exe, needs no console.
-            Arguments = $"/d /s /c \"for /l %i in (1,1,30) do @(if exist \"{exe}\" (del /f /q \"{exe}\" >nul 2>&1 & \"{ping}\" -n 2 127.0.0.1 >nul) else (rmdir \"{folder}\" >nul 2>&1 & exit /b 0))\"",
+            Arguments = "/d /s /c \"for /l %i in (1,1,30) do @(if exist \"%CM_DEL_EXE%\" (del /f /q \"%CM_DEL_EXE%\" >nul 2>&1 & \"%CM_DEL_PING%\" -n 2 127.0.0.1 >nul) else (rmdir \"%CM_DEL_DIR%\" >nul 2>&1 & exit /b 0))\"",
         };
+        start.Environment["CM_DEL_EXE"] = exe;
+        start.Environment["CM_DEL_DIR"] = folder;
+        start.Environment["CM_DEL_PING"] = ping;
         using Process? process = Process.Start(start);
     }
 

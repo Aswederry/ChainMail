@@ -236,6 +236,18 @@ public class CryptoTests
         badSig[0] ^= 0x80;
         Assert.False(P256.Verify(alice.PublicKey, message, badSig));
 
+        // Canonical low-s enforcement: Sign always emits low-s, and malleable high-s twin (n - s) is rejected.
+        Assert.True(P256.IsCanonicalLowS(signature.AsSpan(32, 32)));
+        byte[] nBytes = Convert.FromHexString("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551");
+        var nBig = new System.Numerics.BigInteger(nBytes, isUnsigned: true, isBigEndian: true);
+        var sBig = new System.Numerics.BigInteger(signature.AsSpan(32, 32), isUnsigned: true, isBigEndian: true);
+        byte[] highS = (nBig - sBig).ToByteArray(isUnsigned: true, isBigEndian: true);
+        byte[] malleableTwin = (byte[])signature.Clone();
+        malleableTwin.AsSpan(32, 32).Clear();
+        highS.CopyTo(malleableTwin.AsSpan(64 - highS.Length));
+        Assert.False(P256.IsCanonicalLowS(malleableTwin.AsSpan(32, 32)));
+        Assert.False(P256.Verify(alice.PublicKey, message, malleableTwin));
+
         // Cross-check BCrypt P256 signatures and ECDH against .NET BCL ECDsa / ECDiffieHellman.
         using ECDsa bclEcdsa = ECDsa.Create(new ECParameters
         {

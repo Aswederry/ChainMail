@@ -116,6 +116,47 @@ internal sealed class ShareService(MeshContext ctx, IPAddress? listenOverrideFor
         }
     }
 
+    public void StopForNetwork(NetworkId networkId)
+    {
+        List<(NetworkId, uint)>? toStop = null;
+        foreach ((NetworkId, uint) key in _running.Keys)
+        {
+            if (key.Item1 == networkId)
+            {
+                (toStop ??= []).Add(key);
+            }
+        }
+
+        if (toStop is not null)
+        {
+            for (int i = 0; i < toStop.Count; i++)
+            {
+                (NetworkId, uint) key = toStop[i];
+                if (_running.Remove(key, out Running? running))
+                {
+                    running.Dispose();
+                }
+            }
+        }
+
+        List<(NetworkId, uint)>? toDropProblems = null;
+        foreach ((NetworkId, uint) key in _problems.Keys)
+        {
+            if (key.Item1 == networkId)
+            {
+                (toDropProblems ??= []).Add(key);
+            }
+        }
+
+        if (toDropProblems is not null)
+        {
+            for (int i = 0; i < toDropProblems.Count; i++)
+            {
+                _problems.Remove(toDropProblems[i]);
+            }
+        }
+    }
+
     public void Dispose()
     {
         foreach (Running running in _running.Values)

@@ -28,7 +28,8 @@ internal static unsafe partial class IconFactory
     private static nint Create(int size, bool dimmed)
     {
         size = Math.Clamp(size, 16, 256);
-        using var source = new Bitmap(AssetLoader.Open(new Uri("avares://ChainMail/Assets/chainmail-256.png")));
+        using Stream assetStream = AssetLoader.Open(new Uri("avares://ChainMail/Assets/chainmail-256.png"));
+        using var source = new Bitmap(assetStream);
         using Bitmap scaled = source.CreateScaledBitmap(new PixelSize(size, size), BitmapInterpolationMode.HighQuality);
         int stride = size * 4;
         byte[] pixels = new byte[stride * size];

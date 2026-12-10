@@ -131,6 +131,10 @@ public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>>
 
     public bool HasVersionNote => VersionNote is not null;
 
+    private PeerStatus? _lastStatus;
+    private string? _lastAppVersion;
+    private VersionMatch _lastVersionMatch;
+
     public void Update(MemberSnapshot member)
     {
         Name = member.Name;
@@ -138,26 +142,43 @@ public sealed partial class MemberViewModel(NodeId id, Func<string?, Task<bool>>
         DnsName = member.DnsName;
         PublicEndpoint = member.PublicEndpoint;
         PathText = member.PublicEndpoint is not null ? Strings.Member_PathDirect : member.PathDescription;
-        (string status, StatusBrush) = member.Status switch
+        if (_lastStatus != member.Status || _lastAppVersion != member.AppVersion || _lastVersionMatch != member.VersionMatch)
         {
-            PeerStatus.Direct => (Strings.Member_Online, DirectBrush),
-            PeerStatus.Relayed => (Strings.Member_OnlineRelayed, RelayedBrush),
-            PeerStatus.Connecting => (Strings.Member_Connecting, ConnectingBrush),
-            _ => (Strings.Member_Offline, OfflineBrush),
-        };
-        StatusText = member.AppVersion is { } version && member.Status is PeerStatus.Direct or PeerStatus.Relayed
-            ? Loc.F(Strings.Member_StatusWithVersion, status, version)
-            : status;
-        string theirs = member.AppVersion is { } known ? Loc.F(Strings.Member_Version, known) : Strings.Member_UnknownVersion;
-        bool online = member.Status is PeerStatus.Direct or PeerStatus.Relayed;
-        (VersionNote, VersionNoteIsProblem) = (online ? member.VersionMatch : VersionMatch.Unknown) switch
-        {
-            VersionMatch.PeerOlder => (Loc.F(Strings.Version_PeerOlder, theirs), false),
-            VersionMatch.PeerNewer => (Loc.F(Strings.Version_PeerNewer, theirs), false),
-            VersionMatch.PeerTooOld => (Loc.F(Strings.Version_PeerTooOld, theirs), true),
-            VersionMatch.SelfTooOld => (Loc.F(Strings.Version_SelfTooOld, theirs), true),
-            _ => ((string?)null, false),
-        };
+            _lastStatus = member.Status;
+            _lastAppVersion = member.AppVersion;
+            _lastVersionMatch = member.VersionMatch;
+
+            (string status, StatusBrush) = member.Status switch
+            {
+                PeerStatus.Direct => (Strings.Member_Online, DirectBrush),
+                PeerStatus.Relayed => (Strings.Member_OnlineRelayed, RelayedBrush),
+                PeerStatus.Connecting => (Strings.Member_Connecting, ConnectingBrush),
+                _ => (Strings.Member_Offline, OfflineBrush),
+            };
+            bool online = member.Status is PeerStatus.Direct or PeerStatus.Relayed;
+            StatusText = member.AppVersion is { } version && online
+                ? Loc.F(Strings.Member_StatusWithVersion, status, version)
+                : status;
+
+            VersionMatch effectiveMatch = online ? member.VersionMatch : VersionMatch.Unknown;
+            if (effectiveMatch is VersionMatch.PeerOlder or VersionMatch.PeerNewer or VersionMatch.PeerTooOld or VersionMatch.SelfTooOld)
+            {
+                string theirs = member.AppVersion is { } known ? Loc.F(Strings.Member_Version, known) : Strings.Member_UnknownVersion;
+                (VersionNote, VersionNoteIsProblem) = effectiveMatch switch
+                {
+                    VersionMatch.PeerOlder => (Loc.F(Strings.Version_PeerOlder, theirs), false),
+                    VersionMatch.PeerNewer => (Loc.F(Strings.Version_PeerNewer, theirs), false),
+                    VersionMatch.PeerTooOld => (Loc.F(Strings.Version_PeerTooOld, theirs), true),
+                    VersionMatch.SelfTooOld => (Loc.F(Strings.Version_SelfTooOld, theirs), true),
+                    _ => ((string?)null, false),
+                };
+            }
+            else
+            {
+                VersionNote = null;
+                VersionNoteIsProblem = false;
+            }
+        }
 
         if (!_hasLatency || _lastRttMs != member.RttMs)
         {

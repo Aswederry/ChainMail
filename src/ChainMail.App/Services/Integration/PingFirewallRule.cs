@@ -1,25 +1,27 @@
 using ChainMail.App.Resources;
 using ChainMail.Core.Diagnostics;
 using ChainMail.Core.Mesh;
+using ChainMail.Core.Model;
 
 namespace ChainMail.App.Services.Integration;
 
 /// <summary>
-/// Keeps one Windows Firewall rule that lets members ping this PC: ICMPv4 echo requests only, only
-/// from the ChainMail network subnets and only to this PC's own ChainMail addresses (which exist
-/// only on the virtual adapter). Windows blocks incoming ping by default, so without it the
-/// member menu's Ping never gets a reply.
+/// Keeps one Windows Firewall rule per active network letting that network's subnet ping only this PC's
+/// address in that same network (ICMPv4 echo requests only). Scoped per network so subnets of one
+/// network are never allowed to reach addresses of another.
 /// </summary>
 internal sealed class PingFirewallRule : IDisposable
 {
-    private const string RuleName = "ChainMail - Allow ping from network members";
+    private const string LegacyRuleName = "ChainMail - Allow ping from network members";
+    private const string RulePrefix = "ChainMail - Allow ping ";
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
 
     private readonly NodeHost _host;
     private readonly Timer _timer;
-    private readonly Lock _gate = new();
-    private string? _applied;
-    private bool _disposed;
+    private readonly Dictionary<NetworkId, string> _applied = new();
+    private bool _legacyCleaned;
+    private int _syncing;
+    private int _disposed;
 
     public PingFirewallRule(NodeHost host)
     {
@@ -27,78 +29,148 @@ internal sealed class PingFirewallRule : IDisposable
         _timer = new Timer(_ => Sync(), null, TimeSpan.FromSeconds(3), Interval);
     }
 
-    /// <summary>Removes the rule (uninstall).</summary>
-    public static void Remove() => Netsh.Run(["advfirewall", "firewall", "delete", "rule", $"name={RuleName}"], out _);
-
-    public void Dispose()
+    /// <summary>Removes all ChainMail ping rules (uninstall).</summary>
+    public static void Remove()
     {
-        lock (_gate)
+        Netsh.Run(["advfirewall", "firewall", "delete", "rule", $"name={LegacyRuleName}"], out _);
+        if (Netsh.Run(["advfirewall", "firewall", "show", "rule", "name=all"], out string output) == 0)
         {
-            _disposed = true;
-            _timer.Dispose();
+            foreach (string ruleName in FindRulesWithPrefix(output, RulePrefix))
+            {
+                Netsh.Run(["advfirewall", "firewall", "delete", "rule", $"name={ruleName}"], out _);
+            }
         }
     }
 
-    private void Sync()
+    public void Dispose()
     {
-        if (!AppInstall.CanInstall || !_host.IsOn)
-        {
-            return; // changing the firewall needs administrator rights; while off, the last rule is harmless
-        }
-
-        string? local;
-        string? remote;
-        try
-        {
-            (local, remote) = Describe(_host.GetSnapshot());
-        }
-        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        string wanted = $"{local}|{remote}";
-        lock (_gate)
+        // Never blocks on a running netsh call.
+        _timer.Dispose();
+    }
+
+    private void Sync()
+    {
+        if (Volatile.Read(ref _disposed) != 0 || !AppInstall.CanInstall || !_host.IsOn)
         {
-            if (_disposed || wanted == _applied)
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _syncing, 1, 0) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            Dictionary<NetworkId, (string Local, string Remote)> wanted;
+            try
+            {
+                wanted = Describe(_host.GetSnapshot());
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
             {
                 return;
             }
 
-            // Rebuilt rather than edited, so a rule changed by hand is put back as it should be.
-            Netsh.Run(["advfirewall", "firewall", "delete", "rule", $"name={RuleName}"], out _);
-            if (local is not null && remote is not null &&
-                Netsh.Run(
-                    ["advfirewall", "firewall", "add", "rule", $"name={RuleName}", "dir=in", "action=allow",
-                     "protocol=icmpv4:8,any", $"localip={local}", $"remoteip={remote}", "profile=any", "edge=no"],
-                    out string output) != 0)
+            if (!_legacyCleaned)
             {
-                Log.Warn(Loc.F(Strings.Firewall_PingFailed, output.Trim()));
-                _applied = null; // try again next time
-                return;
+                Netsh.Run(["advfirewall", "firewall", "delete", "rule", $"name={LegacyRuleName}"], out _);
+                _legacyCleaned = true;
             }
 
-            _applied = wanted;
+            // Remove rules for networks that are gone or switched off.
+            foreach (NetworkId existing in _applied.Keys.ToList())
+            {
+                if (Volatile.Read(ref _disposed) != 0)
+                {
+                    return;
+                }
+
+                if (!wanted.ContainsKey(existing))
+                {
+                    Netsh.Run(["advfirewall", "firewall", "delete", "rule", $"name={RuleNameFor(existing)}"], out _);
+                    _applied.Remove(existing);
+                }
+            }
+
+            // Add/update rules per active network.
+            foreach ((NetworkId id, (string local, string remote)) in wanted)
+            {
+                if (Volatile.Read(ref _disposed) != 0)
+                {
+                    return;
+                }
+
+                string spec = $"{local}|{remote}";
+                if (_applied.TryGetValue(id, out string? current) && current == spec)
+                {
+                    continue;
+                }
+
+                string ruleName = RuleNameFor(id);
+                Netsh.Run(["advfirewall", "firewall", "delete", "rule", $"name={ruleName}"], out _);
+                if (Netsh.Run(
+                        ["advfirewall", "firewall", "add", "rule", $"name={ruleName}", "dir=in", "action=allow",
+                         "protocol=icmpv4:8,any", $"localip={local}", $"remoteip={remote}", "profile=any", "edge=no"],
+                        out string output) != 0)
+                {
+                    Log.Warn(Loc.F(Strings.Firewall_PingFailed, output.Trim()));
+                    _applied.Remove(id);
+                    continue;
+                }
+
+                _applied[id] = spec;
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref _syncing, 0);
         }
     }
 
-    /// <summary>Comma-separated local addresses and remote subnets, or nulls when there are no networks.</summary>
-    private static (string? Local, string? Remote) Describe(NodeSnapshot snapshot)
+    private static string RuleNameFor(NetworkId id) => $"{RulePrefix}({id})";
+
+    private static Dictionary<NetworkId, (string Local, string Remote)> Describe(NodeSnapshot snapshot)
     {
-        var locals = new SortedSet<string>(StringComparer.Ordinal);
-        var remotes = new SortedSet<string>(StringComparer.Ordinal);
+        var result = new Dictionary<NetworkId, (string, string)>();
         foreach (NetworkSnapshot network in snapshot.Networks)
         {
-            // Both come from the mesh; only strictly valid values reach the command line.
-            if (network.IsJoining || !network.IsOn || !Netsh.TryParseIPv4(network.MyIp, out string myIp) || !Netsh.TryParseSubnet(network.Subnet, out string subnet))
+            if (network.IsJoining || !network.IsOn ||
+                !Netsh.TryParseIPv4(network.MyIp, out string myIp) ||
+                !Netsh.TryParseSubnet(network.Subnet, out string subnet))
             {
                 continue;
             }
 
-            locals.Add(myIp);
-            remotes.Add(subnet);
+            result[network.Id] = (myIp, subnet);
         }
 
-        return locals.Count == 0 ? (null, null) : (string.Join(',', locals), string.Join(',', remotes));
+        return result;
+    }
+
+    internal static List<string> FindRulesWithPrefix(string netshOutput, string prefix)
+    {
+        var names = new List<string>();
+        using var reader = new StringReader(netshOutput);
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            int idx = line.IndexOf(prefix, StringComparison.Ordinal);
+            if (idx >= 0)
+            {
+                string candidate = line[idx..].Trim();
+                if (!names.Contains(candidate))
+                {
+                    names.Add(candidate);
+                }
+            }
+        }
+
+        return names;
     }
 }
