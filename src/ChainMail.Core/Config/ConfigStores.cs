@@ -223,6 +223,7 @@ public sealed class FileConfigStore(string path) : IConfigStore
                     Left = member.Left,
                     Signature = member.Signature,
                     Endpoints = new List<string>(member.Endpoints),
+                    Recent = new List<string>(member.Recent),
                 });
             }
 

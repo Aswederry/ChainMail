@@ -107,7 +107,7 @@ internal sealed class GossipService(MeshContext ctx)
 
     public void RefreshOwnCandidates()
     {
-        IPv4Endpoint[] candidates = ctx.Candidates.GetCurrent();
+        IPv4Endpoint[] current = ctx.Candidates.GetCurrent();
         foreach (MeshNetwork network in ctx.Networks.Values)
         {
             if (network.IsJoining)
@@ -115,12 +115,49 @@ internal sealed class GossipService(MeshContext ctx)
                 continue;
             }
 
+            IPv4Endpoint[] candidates = KeepLastPublic(current, network.Self.Candidates);
             if (!network.Self.Candidates.AsSpan().SequenceEqual(candidates))
             {
                 UpdateSelf(network, r => r with { Candidates = candidates });
             }
         }
     }
+
+    /// <summary>
+    /// Until a member or STUN tells us our public address again (after a restart, or after a long time with
+    /// nobody connected), keeps advertising the last one we knew instead of dropping it. Otherwise members
+    /// would save a record with only LAN addresses, and could no longer find us if we were the one they had to
+    /// reach. A stale address costs one wasted packet per attempt; a missing one can lose the network.
+    /// </summary>
+    internal static IPv4Endpoint[] KeepLastPublic(IPv4Endpoint[] current, IPv4Endpoint[] previous)
+    {
+        if (Array.Exists(current, static e => e.IsPublicUnicast) || !Array.Exists(previous, static e => e.IsPublicUnicast))
+        {
+            return current;
+        }
+
+        var combined = new List<IPv4Endpoint>(MemberRecord.MaxCandidates);
+        foreach (IPv4Endpoint endpoint in previous)
+        {
+            if (endpoint.IsPublicUnicast && combined.Count < KeptPublicAddresses)
+            {
+                combined.Add(endpoint);
+            }
+        }
+
+        foreach (IPv4Endpoint endpoint in current)
+        {
+            if (combined.Count < MemberRecord.MaxCandidates && !combined.Contains(endpoint))
+            {
+                combined.Add(endpoint);
+            }
+        }
+
+        return combined.ToArray();
+    }
+
+    /// <summary>As many as <c>CandidateGatherer</c> advertises when it knows fresh ones.</summary>
+    private const int KeptPublicAddresses = 2;
 
     /// <summary>Changes our own record in a network, bumps its version, signs it, and tells connected peers.</summary>
     public void UpdateSelf(MeshNetwork network, Func<MemberRecord, MemberRecord> change)

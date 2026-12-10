@@ -323,11 +323,19 @@ internal static class ConfigMapper
         {
             var peer = new Peer(network, record, now);
             peer.Paths.SetRecordCandidates(rawEndpoints.Where(ctx.IsValidCandidate).Distinct().ToArray());
+            peer.Paths.AddHints(member.Recent
+                .Select(static e => IPv4Endpoint.TryParse(e, out IPv4Endpoint ep) ? ep : default)
+                .Where(e => !e.IsEmpty && ctx.IsValidCandidate(e))
+                .Take(MaxRecent)
+                .ToArray());
             network.Peers[record.Id] = peer;
         }
     }
 
-    private static MemberConfig ToConfig(MemberRecord record, List<IPv4Endpoint> endpoints) => new()
+    /// <summary>How many addresses outside a member's record are saved for it.</summary>
+    private const int MaxRecent = 4;
+
+    internal static MemberConfig ToConfig(MemberRecord record, List<IPv4Endpoint> endpoints) => new()
     {
         Id = record.Id.ToString(),
         StaticKey = Convert.ToBase64String(record.StaticKey),
@@ -342,5 +350,10 @@ internal static class ConfigMapper
             : endpoints.Take(MemberRecord.MaxCandidates))
             .Select(e => e.ToString())
             .ToList(),
+        // The working address and other learned ones, which a signed record's candidates may lack (the
+        // record may hold only LAN addresses, or an old public one).
+        Recent = record.IsSigned
+            ? endpoints.Where(e => Array.IndexOf(record.Candidates, e) < 0).Take(MaxRecent).Select(e => e.ToString()).ToList()
+            : [],
     };
 }

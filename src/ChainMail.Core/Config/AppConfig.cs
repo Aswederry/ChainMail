@@ -188,6 +188,7 @@ public sealed class MemberConfig
     private string _name = "";
     private string _ip = "";
     private List<string> _endpoints = [];
+    private List<string> _recent = [];
 
     public string Id
     {
@@ -217,16 +218,30 @@ public sealed class MemberConfig
     public bool Left { get; set; }
     public string? Signature { get; set; }
 
-    /// <summary>Addresses that worked last time, tried first when reconnecting after a restart.</summary>
+    /// <summary>
+    /// The addresses in the member's record. For a signed record they must stay exactly as signed, so that
+    /// the stored signature still verifies.
+    /// </summary>
     public List<string> Endpoints
     {
         get => _endpoints;
         set => _endpoints = value ?? [];
     }
 
+    /// <summary>
+    /// Addresses this computer last reached the member at that aren't in its record (such as the one a
+    /// session actually ran over), tried as well when reconnecting after a restart.
+    /// </summary>
+    public List<string> Recent
+    {
+        get => _recent;
+        set => _recent = value ?? [];
+    }
+
     internal void Normalize()
     {
         _endpoints.RemoveAll(static e => e is null);
+        _recent.RemoveAll(static e => e is null);
     }
 }
 
