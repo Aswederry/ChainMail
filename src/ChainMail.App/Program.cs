@@ -55,8 +55,18 @@ internal static class Program
             if (!isFirst)
             {
                 instance.Dispose();
-                bool fromSignIn = args.Contains(Services.Integration.StartupTask.TrayArgument);
-                if (!fromSignIn && !InstanceActivation.SignalRunningInstance())
+                if (args.Contains(Services.Integration.StartupTask.TrayArgument))
+                {
+                    return 1; // started at sign-in: the copy already running is enough
+                }
+
+                // A newer copy opened while an older one runs (often in the tray, started at sign-in) would
+                // otherwise just bring the older window forward, which looks as if the new version didn't work.
+                if (RunningCopy.FindOlderThan(Services.Updates.UpdateService.CurrentVersion) is { } older)
+                {
+                    NativeDialogs.ShowInfo(T, Loc.F(Strings.Startup_OlderRunning, Core.Protocol.ProtocolInfo.Format(older), Core.Protocol.ProtocolInfo.AppVersion));
+                }
+                else if (!InstanceActivation.SignalRunningInstance())
                 {
                     NativeDialogs.ShowInfo(T, Strings.Startup_AlreadyRunning);
                 }

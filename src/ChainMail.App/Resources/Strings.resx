@@ -90,8 +90,8 @@
     <value>Leave network</value>
   </data>
   <data name="Main_MembersHeading" xml:space="preserve">
-    <value>MEMBERS</value>
-    <comment>Section heading, shown in capitals.</comment>
+    <value>Members</value>
+    <comment>Tab title, beside Chat and Shared devices.</comment>
   </data>
   <data name="Main_NoMembers" xml:space="preserve">
     <value>This network has no other members. “Invite a member” creates an invite code to send to someone.</value>
@@ -523,6 +523,10 @@
   </data>
   <data name="Startup_AlreadyRunning" xml:space="preserve">
     <value>ChainMail is already running. Its icon is in the notification area of the taskbar.</value>
+  </data>
+  <data name="Startup_OlderRunning" xml:space="preserve">
+    <value>ChainMail {0} is still running, so this copy ({1}) didn't start. To use {1}, right-click the ChainMail icon in the notification area, select “Quit ChainMail”, and then open this file again.</value>
+    <comment>{0} is the running version, {1} the version of the file just opened, for example 0.5.0</comment>
   </data>
   <data name="Startup_InstanceCheckFailed" xml:space="preserve">
     <value>ChainMail could not determine whether another copy is running.
