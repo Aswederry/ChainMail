@@ -29,7 +29,39 @@ public sealed partial class NetworkViewModel(
     public string DevicesHeader => Devices.Count > 0 ? Loc.F(Strings.Devices_TabCount, Devices.Count) : Strings.Devices_Tab;
 
     /// <summary>Whether this computer can share a device with the network now.</summary>
-    public bool CanShare => IsOn && !IsJoining;
+    public bool CanShare => _canAct && IsOn && !IsJoining;
+
+    /// <summary>Whether ChainMail is running (not off or switching), so actions on the network can work.</summary>
+    private bool _canAct = true;
+
+    /// <summary>
+    /// Called by the main window when ChainMail is switched on or off: actions that need it running (sharing,
+    /// stopping a share, managing members) are greyed out instead of doing nothing.
+    /// </summary>
+    public void SetCanAct(bool canAct)
+    {
+        if (_canAct == canAct)
+        {
+            return;
+        }
+
+        _canAct = canAct;
+        NotifyCanShare();
+        foreach (DeviceViewModel device in Devices)
+        {
+            device.StopCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private void NotifyCanShare()
+    {
+        bool canShare = CanShare;
+        if (_lastCanShare != canShare)
+        {
+            _lastCanShare = canShare;
+            OnPropertyChanged(nameof(CanShare));
+        }
+    }
 
     private void UpdateDevices(IReadOnlyList<DeviceSnapshot> devices)
     {
@@ -43,7 +75,7 @@ public sealed partial class NetworkViewModel(
         foreach (DeviceSnapshot device in devices)
         {
             uint id = device.Id;
-            Devices.Add(new DeviceViewModel(device, copy, device.Mine ? () => stopSharing(this, id) : null));
+            Devices.Add(new DeviceViewModel(device, copy, device.Mine ? () => stopSharing(this, id) : null, () => _canAct));
         }
 
         OnPropertyChanged(nameof(HasDevices));
@@ -146,19 +178,16 @@ public sealed partial class NetworkViewModel(
     private LocalNetwork? _lastOverlap;
     private string? _lastOverlapSubnet;
 
-    public void Update(NetworkSnapshot snapshot)
+    /// <param name="canAct">Whether ChainMail is running; see <see cref="SetCanAct"/>.</param>
+    public void Update(NetworkSnapshot snapshot, bool canAct)
     {
         Name = snapshot.Name;
         MyIp = snapshot.MyIp;
         Subnet = snapshot.Subnet;
         IsJoining = snapshot.IsJoining;
         UpdateDevices(snapshot.Devices);
-        bool canShare = CanShare;
-        if (_lastCanShare != canShare)
-        {
-            _lastCanShare = canShare;
-            OnPropertyChanged(nameof(CanShare));
-        }
+        SetCanAct(canAct);
+        NotifyCanShare();
 
         IsAdmin = snapshot.IsAdmin;
         MyDnsName = snapshot.MyDnsName;
@@ -256,7 +285,7 @@ public sealed partial class NetworkViewModel(
             }
 
             item.Update(member);
-            item.SetPermissions(member.Role, snapshot.MyRole, snapshot.HasOwner, snapshot.IsOn);
+            item.SetPermissions(member.Role, snapshot.MyRole, snapshot.HasOwner, snapshot.IsOn && _canAct);
         }
 
         bool hasMembers = Members.Count > 0;

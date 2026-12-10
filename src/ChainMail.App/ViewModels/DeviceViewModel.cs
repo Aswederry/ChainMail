@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace ChainMail.App.ViewModels;
 
 /// <summary>A device shared with the network, by this computer or another member.</summary>
-public sealed partial class DeviceViewModel(DeviceSnapshot device, Func<string?, Task<bool>> copy, Action? stop)
+public sealed partial class DeviceViewModel(DeviceSnapshot device, Func<string?, Task<bool>> copy, Action? stop, Func<bool> canStop)
 {
     public string Name { get; } = device.Name;
 
@@ -35,6 +35,9 @@ public sealed partial class DeviceViewModel(DeviceSnapshot device, Func<string?,
     [RelayCommand]
     private Task CopyAddress() => copy(Address);
 
-    [RelayCommand]
+    /// <summary>Stopping needs ChainMail running; the button is greyed out while it is off.</summary>
+    [RelayCommand(CanExecute = nameof(CanStop))]
     private void Stop() => stop?.Invoke();
+
+    private bool CanStop() => stop is not null && canStop();
 }

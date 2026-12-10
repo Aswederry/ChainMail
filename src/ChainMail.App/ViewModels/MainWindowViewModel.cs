@@ -28,7 +28,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
-    [NotifyCanExecuteChangedFor(nameof(InviteCommand), nameof(LeaveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(InviteCommand), nameof(LeaveCommand), nameof(ShareDeviceCommand))]
     private NetworkViewModel? _selectedNetwork;
 
     [ObservableProperty]
@@ -61,13 +61,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOff), nameof(PowerStatusText), nameof(CanUseNetwork))]
-    [NotifyCanExecuteChangedFor(nameof(CreateNetworkCommand), nameof(JoinNetworkCommand), nameof(InviteCommand), nameof(LeaveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateNetworkCommand), nameof(JoinNetworkCommand), nameof(InviteCommand), nameof(LeaveCommand), nameof(ShareDeviceCommand))]
     private bool _isOn;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOff), nameof(PowerStatusText), nameof(CanUseNetwork), nameof(CanTogglePower))]
-    [NotifyCanExecuteChangedFor(nameof(CreateNetworkCommand), nameof(JoinNetworkCommand), nameof(InviteCommand), nameof(LeaveCommand), nameof(OpenSettingsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateNetworkCommand), nameof(JoinNetworkCommand), nameof(InviteCommand), nameof(LeaveCommand), nameof(OpenSettingsCommand), nameof(ShareDeviceCommand))]
     private bool _isBusy;
+
+    partial void OnIsOnChanged(bool value) => PushCanAct();
+
+    partial void OnIsBusyChanged(bool value) => PushCanAct();
+
+    /// <summary>Tells every network whether ChainMail is running, so its buttons grey out at once while it is off or switching.</summary>
+    private void PushCanAct()
+    {
+        foreach (NetworkViewModel network in Networks)
+        {
+            network.SetCanAct(CanUseNetwork);
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPowerError))]
@@ -283,7 +296,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 Networks.Insert(Math.Min(i, Networks.Count), item);
             }
 
-            item.Update(network);
+            item.Update(network, CanUseNetwork);
         }
 
         if (SelectedNetwork is null && Networks.Count > 0)
@@ -365,7 +378,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private bool CanInvite() => CanUseSelectedNetwork() && SelectedNetwork!.IsOn && SelectedNetwork.CanInvite;
 
-    [RelayCommand]
+    private bool CanShareDevice() => CanUseNetwork && SelectedNetwork is { CanShare: true };
+
+    [RelayCommand(CanExecute = nameof(CanShareDevice))]
     private void ShareDevice()
     {
         if (CanUseNetwork && SelectedNetwork is { CanShare: true } network)
